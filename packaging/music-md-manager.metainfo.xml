@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<component type="desktop-application">
+  <id>io.github.trevoreliot.maxi_disc</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>MaxiDisc</name>
+  <summary>Music library manager for lossless collections, USB DAPs, and Sony NetMD MiniDisc hardware</summary>
+
+  <description>
+    <p>
+      MaxiDisc is a keyboard-first Linux desktop music library manager built with C++20, Qt 6 (Qt Quick/QML),
+      GStreamer, and TagLib.
+    </p>
+    <ul>
+      <li>Fast SQLite-backed music library with folder watching, tag editing, playlists, and MusicBrainz / Cover Art Archive artwork lookup</li>
+      <li>Gapless GStreamer playback with ReplayGain, MPRIS2 desktop controls, live spectrum analyser, and spinning MiniDisc transport bar</li>
+      <li>USB DAP / flash drive sync with per-device profiles, transcoding, and an on-device browser</li>
+      <li>Native Sony NetMD MiniDisc management and recording in SP, LP2, and LP4 modes</li>
+      <li>Interactive 2.5D MD Visualizer and print-ready MiniDisc disc, spine, and slipcase sticker sheet generator</li>
+      <li>ListenBrainz scrobbling and Discord Rich Presence</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">music-md-manager.desktop</launchable>
+  <url type="homepage">https://github.com/trevoreliot/maxi-disc</url>
+  <url type="bugtracker">https://github.com/trevoreliot/maxi-disc/issues</url>
+
+  <provides>
+    <binary>maxidisc</binary>
+  </provides>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.0" date="2026-11-29">
+      <description>
+        <p>First public release of MaxiDisc.</p>
+      </description>
+    </release>
+  </releases>
+</component>

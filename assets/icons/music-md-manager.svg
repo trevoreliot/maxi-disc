@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="amberBg" cx="40%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#F7CA74"/>
+      <stop offset="55%" stop-color="#E09F3E"/>
+      <stop offset="100%" stop-color="#B5751D"/>
+    </radialGradient>
+    <linearGradient id="slateShell" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D323E"/>
+      <stop offset="55%" stop-color="#1E2128"/>
+      <stop offset="100%" stop-color="#14161B"/>
+    </linearGradient>
+    <linearGradient id="steelShutter" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#DCE0E6"/>
+      <stop offset="55%" stop-color="#A6ADB8"/>
+      <stop offset="100%" stop-color="#767E8A"/>
+    </linearGradient>
+    <radialGradient id="innerDisc" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#292E3A"/>
+      <stop offset="70%" stop-color="#15181F"/>
+      <stop offset="100%" stop-color="#0E1014"/>
+    </radialGradient>
+    <linearGradient id="amberHub" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE08A"/>
+      <stop offset="55%" stop-color="#E09F3E"/>
+      <stop offset="100%" stop-color="#A66A19"/>
+    </linearGradient>
+    <filter id="cartridgeDrop" x="-12%" y="-12%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#3B2304" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="shellClip">
+      <path d="M 134 114 H 378 A 14 14 0 0 1 392 128 V 384 A 14 14 0 0 1 378 398 H 164 L 120 354 V 128 A 14 14 0 0 1 134 114 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer MD-deck amber medallion with dark slate rim -->
+  <circle cx="256" cy="256" r="236" fill="url(#amberBg)" stroke="#1E2128" stroke-width="12"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#FFF2CC" stroke-opacity="0.38" stroke-width="3"/>
+
+  <!-- Dark slate MiniDisc cartridge -->
+  <g filter="url(#cartridgeDrop)">
+    <path d="M 134 114 H 378 A 14 14 0 0 1 392 128 V 384 A 14 14 0 0 1 378 398 H 164 L 120 354 V 128 A 14 14 0 0 1 134 114 Z"
+          fill="url(#slateShell)"/>
+
+    <!-- Translucent dark window showing the optical disc -->
+    <g clip-path="url(#shellClip)">
+      <circle cx="256" cy="284" r="102" fill="url(#innerDisc)" stroke="#E09F3E" stroke-opacity="0.45" stroke-width="3.5"/>
+      <path d="M 256 284 L 174 218 A 102 102 0 0 1 240 184 Z" fill="#FFFFFF" fill-opacity="0.09"/>
+      <path d="M 256 284 L 338 350 A 102 102 0 0 1 272 384 Z" fill="#FFFFFF" fill-opacity="0.07"/>
+    </g>
+
+    <!-- Amber label block on left -->
+    <rect x="136" y="130" width="136" height="98" rx="8" fill="#E09F3E"/>
+    <rect x="136" y="130" width="136" height="20" rx="8" fill="#F2B857"/>
+    <!-- Dark slate LED bars inside amber label -->
+    <rect x="158" y="182" width="14" height="28" rx="3" fill="#16181D"/>
+    <rect x="180" y="160" width="14" height="50" rx="3" fill="#16181D"/>
+    <rect x="202" y="148" width="14" height="62" rx="3" fill="#16181D"/>
+    <rect x="224" y="168" width="14" height="42" rx="3" fill="#16181D"/>
+    <rect x="246" y="188" width="14" height="22" rx="3" fill="#16181D"/>
+
+    <!-- Center hub -->
+    <circle cx="256" cy="284" r="34" fill="url(#amberHub)" stroke="#111317" stroke-width="4"/>
+    <circle cx="256" cy="284" r="20" fill="#262A33"/>
+    <circle cx="256" cy="284" r="10" fill="#111317"/>
+
+    <!-- Brushed steel sliding shutter -->
+    <path d="M 296 114 H 374 V 236 A 6 6 0 0 1 368 242 H 302 A 6 6 0 0 1 296 236 Z"
+          fill="url(#steelShutter)" stroke="#16181D" stroke-width="3"/>
+    <rect x="329" y="140" width="12" height="74" rx="6" fill="#474E5B"/>
+    <line x1="308" y1="126" x2="362" y2="126" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Shell bevel outline -->
+    <path d="M 134 114 H 378 A 14 14 0 0 1 392 128 V 384 A 14 14 0 0 1 378 398 H 164 L 120 354 V 128 A 14 14 0 0 1 134 114 Z"
+          fill="none" stroke="#4A5164" stroke-width="3.5"/>
+  </g>
+</svg>

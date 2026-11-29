@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MaxiDisc
+GenericName=Music Library & MiniDisc Manager
+Comment=Keyboard-first music library manager for lossless collections, USB DAPs, and Sony NetMD MiniDisc hardware
+Exec=maxidisc
+Icon=music-md-manager
+Terminal=false
+Categories=AudioVideo;Audio;Player;Qt;
+Keywords=music;player;minidisc;netmd;flac;library;usb;dap;labels;
+StartupNotify=true
+StartupWMClass=music-md-manager

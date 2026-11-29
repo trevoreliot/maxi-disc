@@ -12,7 +12,7 @@ struct AppInfo
     static QString displayName();
     static QString organization();
     static QString version();
-    // HTTP User-Agent for web services: "music-md-manager/0.0.1 ( contact )".
+    // HTTP User-Agent for web services: "music-md-manager/0.1.0 ( contact )".
     static QString userAgent();
 };
 

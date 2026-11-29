@@ -139,7 +139,7 @@ private Q_SLOTS:
 
     void rootInterface()
     {
-        QCOMPARE(prop(kRoot, QStringLiteral("Identity")).toString(), QStringLiteral("Music MD Manager"));
+        QCOMPARE(prop(kRoot, QStringLiteral("Identity")).toString(), QStringLiteral("MaxiDisc"));
         QCOMPARE(prop(kRoot, QStringLiteral("DesktopEntry")).toString(), QStringLiteral("music-md-manager"));
         QCOMPARE(prop(kRoot, QStringLiteral("CanRaise")).toBool(), true);
         QCOMPARE(prop(kRoot, QStringLiteral("CanQuit")).toBool(), true);

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# AppRun entry point for the MaxiDisc AppImage.
+set -euo pipefail
+
+HERE="$(dirname "$(readlink -f "$0")")"
+
+export PATH="${HERE}/usr/bin:${PATH}"
+export LD_LIBRARY_PATH="${HERE}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# Qt 6 runtime plugins and QML modules bundled inside the AppImage.
+export QT_PLUGIN_PATH="${HERE}/usr/plugins"
+export QML2_IMPORT_PATH="${HERE}/usr/qml"
+export QML_IMPORT_PATH="${HERE}/usr/qml"
+
+# GStreamer 1.0 bundled plugins + isolated registry cache (avoids colliding with the host's).
+export GST_PLUGIN_SYSTEM_PATH_1_0="${HERE}/usr/lib/gstreamer-1.0"
+export GST_PLUGIN_PATH_1_0="${HERE}/usr/lib/gstreamer-1.0"
+if [[ -x "${HERE}/usr/libexec/gstreamer-1.0/gst-plugin-scanner" ]]; then
+    export GST_PLUGIN_SCANNER_1_0="${HERE}/usr/libexec/gstreamer-1.0/gst-plugin-scanner"
+fi
+CACHE_ROOT="${XDG_CACHE_HOME:-${HOME}/.cache}/music-md-manager"
+mkdir -p "${CACHE_ROOT}"
+export GST_REGISTRY_1_0="${CACHE_ROOT}/gstreamer-1.0-appimage.bin"
+
+exec "${HERE}/usr/bin/maxidisc" "$@"

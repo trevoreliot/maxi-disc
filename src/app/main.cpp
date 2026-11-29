@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -35,6 +36,11 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(mmm::AppInfo::organization());
     QGuiApplication::setApplicationVersion(mmm::AppInfo::version());
     QGuiApplication::setDesktopFileName(mmm::AppInfo::name());
+
+    QIcon appIcon;
+    for (const int sz : {16, 32, 48, 64, 128, 256})
+        appIcon.addFile(QStringLiteral(":/mmm/icons/music-md-manager-%1.png").arg(sz), QSize(sz, sz));
+    QApplication::setWindowIcon(appIcon);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(mmm::AppInfo::displayName());

@@ -2,9 +2,11 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(music-md-manager
-    VERSION 0.0.1
-    DESCRIPTION "Music library manager with USB and NetMD MiniDisc sync"
+    VERSION 0.1.0
+    DESCRIPTION "MaxiDisc — music library manager with USB and NetMD MiniDisc sync"
     LANGUAGES C CXX)
+
+include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,6 +16,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(MMM_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(MMM_WERROR "Treat compiler warnings as errors" ON)
 option(BUILD_TESTING "Build tests" ON)
+option(MMM_INSTALL_TOOLS "Install companion CLI tools (mmm-scan, mmm-tags, mmm-play, mmm-labels)" ON)
 
 find_program(CCACHE_PROGRAM ccache)
 if(CCACHE_PROGRAM)
@@ -58,4 +61,25 @@ add_subdirectory(tools/mmm-labels)
 if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# Desktop integration, icons, udev rule, and companion ATRAC3 encoder.
+install(PROGRAMS "${MMM_ATRACDENC_PATH}"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES "${CMAKE_SOURCE_DIR}/packaging/music-md-manager.desktop"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
+install(FILES "${CMAKE_SOURCE_DIR}/packaging/music-md-manager.metainfo.xml"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/metainfo")
+install(FILES "${CMAKE_SOURCE_DIR}/assets/icons/music-md-manager.svg"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps")
+foreach(_icon_size 16 24 32 48 64 128 256 512)
+    install(FILES "${CMAKE_SOURCE_DIR}/assets/icons/music-md-manager-${_icon_size}.png"
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_icon_size}x${_icon_size}/apps"
+        RENAME "music-md-manager.png")
+endforeach()
+install(FILES "${CMAKE_SOURCE_DIR}/docs/udev/70-netmd.rules"
+    DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/music-md-manager")
+if(MMM_INSTALL_TOOLS)
+    install(TARGETS mmm-play mmm-tags mmm-scan mmm-labels
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()

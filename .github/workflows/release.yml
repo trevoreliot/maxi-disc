@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Release AppImage
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for manual builds (e.g. 0.1.0-dev)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    name: Build Linux x86_64 AppImage
+    runs-on: ubuntu-24.04
+
+    env:
+      QT_VERSION: '6.8.3'
+      TAGLIB_VERSION: '2.0.2'
+      QTKEYCHAIN_VERSION: '0.15.0'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            TAG=""
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            TAG=""
+            VERSION="$(sed -n 's/^[[:space:]]*VERSION[[:space:]]\+\([0-9][^[:space:]]*\).*/\1/p' CMakeLists.txt | head -n 1)-${GITHUB_SHA::7}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "Version: ${VERSION} (tag: ${TAG:-none})"
+
+      - name: Install system build and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config patchelf file curl ca-certificates \
+            desktop-file-utils dbus libfuse2t64 \
+            libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-dev libwayland-dev \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pulseaudio \
+            libusb-1.0-0-dev libgcrypt20-dev libsndfile1-dev \
+            libutfcpp-dev zlib1g-dev libsecret-1-dev
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '${{ env.QT_VERSION }}'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          cache: true
+
+      - name: Cache TagLib and QtKeychain builds
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.deps-prefix
+          key: deps-ubuntu2404-qt${{ env.QT_VERSION }}-taglib${{ env.TAGLIB_VERSION }}-kc${{ env.QTKEYCHAIN_VERSION }}
+
+      - name: Build TagLib ${{ env.TAGLIB_VERSION }} and QtKeychain ${{ env.QTKEYCHAIN_VERSION }}
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
+          mkdir -p "${PREFIX}" /tmp/deps-src
+
+          # TagLib 2.x (Ubuntu 24.04 ships 1.13)
+          curl -fsSL "https://github.com/taglib/taglib/releases/download/v${TAGLIB_VERSION}/taglib-${TAGLIB_VERSION}.tar.gz" \
+            | tar -xz -C /tmp/deps-src
+          cmake -S "/tmp/deps-src/taglib-${TAGLIB_VERSION}" -B /tmp/deps-src/taglib-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DWITH_ZLIB=ON \
+            -DCMAKE_INSTALL_PREFIX="${PREFIX}"
+          cmake --build /tmp/deps-src/taglib-build
+          cmake --install /tmp/deps-src/taglib-build
+
+          # QtKeychain built against our Qt 6.8
+          curl -fsSL "https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/${QTKEYCHAIN_VERSION}.tar.gz" \
+            | tar -xz -C /tmp/deps-src
+          cmake -S "/tmp/deps-src/qtkeychain-${QTKEYCHAIN_VERSION}" -B /tmp/deps-src/qtkeychain-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_WITH_QT6=ON \
+            -DBUILD_TRANSLATIONS=OFF \
+            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
+            -DCMAKE_INSTALL_PREFIX="${PREFIX}"
+          cmake --build /tmp/deps-src/qtkeychain-build
+          cmake --install /tmp/deps-src/qtkeychain-build
+
+      - name: Configure and build MaxiDisc (Release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
+          cmake -S . -B build/release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${Qt6_DIR};${PREFIX}" \
+            -DMMM_SANITIZE=OFF \
+            -DMMM_QML_DEBUG=OFF \
+            -DMMM_INSTALL_TOOLS=OFF \
+            -DBUILD_TESTING=ON
+          cmake --build build/release
+
+      - name: Run release test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
+          export QT_QPA_PLATFORM=offscreen
+          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${Qt6_DIR}/lib:${LD_LIBRARY_PATH:-}"
+          ctest --test-dir build/release --output-on-failure
+
+      - name: Download linuxdeploy, linuxdeploy-plugin-qt, and appimagetool
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS_DIR="${RUNNER_TEMP}/appimage-tools"
+          mkdir -p "${TOOLS_DIR}"
+          curl -fsSL -o "${TOOLS_DIR}/linuxdeploy" \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o "${TOOLS_DIR}/linuxdeploy-plugin-qt" \
+            "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          curl -fsSL -o "${TOOLS_DIR}/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x "${TOOLS_DIR}/linuxdeploy" "${TOOLS_DIR}/linuxdeploy-plugin-qt" "${TOOLS_DIR}/appimagetool"
+          echo "${TOOLS_DIR}" >> "${GITHUB_PATH}"
+
+      - name: Build AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
+          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${Qt6_DIR}/lib:${LD_LIBRARY_PATH:-}"
+          mkdir -p dist
+          packaging/build-appimage.sh build/release dist "${{ steps.meta.outputs.version }}"
+
+      - name: Smoke-test AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPIMAGE="dist/MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage"
+          test -x "${APPIMAGE}"
+
+          echo "==> Checking --version"
+          "${APPIMAGE}" --version
+
+          echo "==> Running headless UI smoke test"
+          QT_QPA_PLATFORM=offscreen "${APPIMAGE}" \
+            --quit-after-load --no-scan --no-mpris --no-devices \
+            --database "${RUNNER_TEMP}/smoke.db"
+
+          echo "==> Verifying bundled atracdenc and GStreamer plugins"
+          TMP_EXTRACT="$(mktemp -d)"
+          (cd "${TMP_EXTRACT}" && "${GITHUB_WORKSPACE}/${APPIMAGE}" --appimage-extract >/dev/null)
+          test -x "${TMP_EXTRACT}/squashfs-root/usr/bin/atracdenc"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/plugins/sqldrivers/libqsqlite.so"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/lib/gstreamer-1.0/libgstplayback.so"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/lib/gstreamer-1.0/libgstflac.so"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/lib/gstreamer-1.0/libgstspectrum.so"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/lib/gstreamer-1.0/libgstreplaygain.so"
+          rm -rf "${TMP_EXTRACT}"
+
+      - name: Prepare release assets and SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp docs/udev/70-netmd.rules dist/70-netmd.rules
+          (cd dist && sha256sum "MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage" "70-netmd.rules" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload AppImage build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaxiDisc-${{ steps.meta.outputs.version }}-x86_64-AppImage
+          path: dist/*
+
+      - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          awk -v ver="${VERSION}" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > dist/RELEASE_NOTES.md
+          if [[ ! -s dist/RELEASE_NOTES.md ]]; then
+            echo "Release v${VERSION} of MaxiDisc." > dist/RELEASE_NOTES.md
+          fi
+
+      - name: Create Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: MaxiDisc ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          files: |
+            dist/MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage
+            dist/70-netmd.rules
+            dist/SHA256SUMS.txt

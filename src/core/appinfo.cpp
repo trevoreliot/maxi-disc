@@ -12,7 +12,7 @@ QString AppInfo::name()
 
 QString AppInfo::displayName()
 {
-    return QStringLiteral("Music MD Manager");
+    return QStringLiteral("MaxiDisc");
 }
 
 QString AppInfo::organization()

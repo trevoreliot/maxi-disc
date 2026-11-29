@@ -61,7 +61,7 @@ Dialog {
             text: qsTr("Shows what you play on your Discord profile (“Listening to …”) while the Discord app "
                        + "runs on this computer. Create an application (free) on the "
                        + "<a href=\"portal\">Discord Developer Portal</a>: its name is what Discord shows "
-                       + "(e.g. Music MD Manager). Then paste its Application ID here.")
+                       + "(e.g. MaxiDisc). Then paste its Application ID here.")
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
             color: Theme.textSecondary

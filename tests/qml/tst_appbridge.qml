@@ -7,7 +7,7 @@ TestCase {
     name: "AppBridge"
 
     function test_identity() {
-        compare(AppBridge.displayName, "Music MD Manager");
+        compare(AppBridge.displayName, "MaxiDisc");
         verify(AppBridge.version.length > 0);
     }
 }

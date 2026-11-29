@@ -13,7 +13,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "MMM_SANITIZE": "ON"
+        "MMM_SANITIZE": "ON",
+        "MMM_QML_DEBUG": "ON"
       }
     },
     {
@@ -22,7 +23,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "MMM_SANITIZE": "OFF"
+        "MMM_SANITIZE": "OFF",
+        "MMM_QML_DEBUG": "OFF"
       }
     }
   ],
