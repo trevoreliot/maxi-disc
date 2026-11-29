@@ -214,6 +214,8 @@ ApplicationWindow {
                 artDialog.openAlbum(libraryScreen.currentAlbumId());
             else if (currentScreen === Main.VisualizerScreen && !queueFocused && visualizerScreen.currentAlbumId() > 0)
                 artDialog.openAlbum(visualizerScreen.currentAlbumId());
+            else if (currentScreen === Main.LabelsScreen && !queueFocused && Labels.selectedAlbumId > 0)
+                artDialog.openAlbum(Labels.selectedAlbumId);
             return;
         case KeyRouter.Skip:
         case KeyRouter.Retry:
@@ -556,6 +558,7 @@ ApplicationWindow {
                 searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.LabelsScreen
                 onInteracted: root.paneClicked(false)
+                onFindArtRequested: id => artDialog.openAlbum(id)
             }
         }
 

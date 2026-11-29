@@ -98,6 +98,19 @@ QString MdTrackModel::titleAt(int row) const
     return row >= 0 && row < m_disc.tracks.size() ? m_disc.tracks.at(row).title : QString();
 }
 
+QVariantList MdTrackModel::exportTracks() const
+{
+    QVariantList out;
+    out.reserve(m_disc.tracks.size());
+    for (const auto &t : m_disc.tracks) {
+        out.append(QVariantMap{
+            {QStringLiteral("title"), t.title},
+            {QStringLiteral("durationMs"), t.durationMs},
+        });
+    }
+    return out;
+}
+
 void MdTrackModel::toggleMark(int row)
 {
     if (row < 0 || row >= m_disc.tracks.size())

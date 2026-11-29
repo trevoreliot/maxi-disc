@@ -67,6 +67,8 @@ QtObject {
               onNewPlaylist: () => root.newPlaylistRequested(kind, id, [], name) },
             { text: sendText(""), hint: "i", enabled: SendToDevice.canSend,
               onTriggered: () => SendToDevice.sendItem(kind, id, name) },
+            { text: qsTr("Add to MD Labels"),
+              onTriggered: () => Labels.addLibraryItem(kind, id) },
         ]);
     }
 
@@ -84,6 +86,8 @@ QtObject {
               onNewPlaylist: () => root.newPlaylistRequested("", 0, [path], title) },
             { text: sendText(""), enabled: SendToDevice.canSend && trackId > 0,
               onTriggered: () => SendToDevice.sendItem("track", trackId, Playback.artist ? title + " – " + Playback.artist : title) },
+            { text: qsTr("Add album to MD Labels"), enabled: albumId > 0,
+              onTriggered: () => Labels.addLibraryAlbum(albumId) },
             separator(),
             { text: qsTr("Find cover…"), enabled: albumId > 0, onTriggered: () => root.findArtRequested(albumId) },
             { text: qsTr("Edit tags…"), enabled: path !== "", onTriggered: () => root.editTagsRequested([path], path) },

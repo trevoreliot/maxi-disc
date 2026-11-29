@@ -40,6 +40,8 @@ public:
     Q_INVOKABLE void move(int delta);
     // The title of row `row` ("" if untitled or out of range).
     Q_INVOKABLE QString titleAt(int row) const;
+    // Track titles and durations for MD Labels (L3): [{ title, durationMs }].
+    Q_INVOKABLE QVariantList exportTracks() const;
 
     // Marks (M12b), like the Library's album page: `v` toggles the cursor row's.
     int markedCount() const { return static_cast<int>(m_marked.size()); }

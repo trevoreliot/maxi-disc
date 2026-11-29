@@ -15,7 +15,9 @@
 #include <QString>
 #include <QStringList>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <memory>
@@ -44,13 +46,19 @@ public:
         LowResArtRole,
         SourceKindRole,
         WarningsRole,
+        AlbumIdRole,
+        HasCustomStyleRole,
     };
 
     struct Entry
     {
         QString key;
-        QString sourceKind; // "library" or "folder"
+        QString sourceKind; // "library", "folder", or "minidisc"
+        int libraryAlbumId = 0;
         mmm::LabelAlbum album;
+        mmm::LabelStyle autoStyle;
+        mmm::LabelStyle style;
+        bool hasCustomStyle = false;
         QImage coverImage;
         int artPx = 0; // min(width, height), 0 if none
         QStringList warnings;
@@ -73,6 +81,9 @@ public:
     void clear();
     void setWarningsByAlbum(const QList<mmm::LabelAlbumWarnings> &warnings);
     const QList<Entry> &entries() const { return m_entries; }
+    Entry *entryAt(int index);
+    const Entry *entryAt(int index) const;
+    void notifyEntryChanged(int index);
     Q_INVOKABLE QVariantMap get(int row) const;
 
 Q_SIGNALS:
@@ -279,6 +290,28 @@ class Labels : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged FINAL)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged FINAL)
 
+    // L3: Per-album styling & crop controls for the currently selected batch row.
+    Q_PROPERTY(QStringList availableFonts READ availableFonts CONSTANT FINAL)
+    Q_PROPERTY(bool hasSelectedAlbum READ hasSelectedAlbum NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(int selectedAlbumId READ selectedAlbumId NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedAlbumLabel READ selectedAlbumLabel NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(bool selectedNeedsArt READ selectedNeedsArt NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(bool selectedHasCustomStyle READ selectedHasCustomStyle NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedSpineText READ selectedSpineText WRITE setSelectedSpineText NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(int selectedFrontLayout READ selectedFrontLayout WRITE setSelectedFrontLayout NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(double selectedDiscFocus READ selectedDiscFocus WRITE setSelectedDiscFocus NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(double selectedFrontFocus READ selectedFrontFocus WRITE setSelectedFrontFocus NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(int selectedColumns READ selectedColumns WRITE setSelectedColumns NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(bool selectedDurations READ selectedDurations WRITE setSelectedDurations NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(bool selectedUppercase READ selectedUppercase WRITE setSelectedUppercase NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(int selectedNumbering READ selectedNumbering WRITE setSelectedNumbering NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedSpineFont READ selectedSpineFont WRITE setSelectedSpineFont NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedTitleFont READ selectedTitleFont WRITE setSelectedTitleFont NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedTextFont READ selectedTextFont WRITE setSelectedTextFont NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedBg READ selectedBg WRITE setSelectedBg NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedFg READ selectedFg WRITE setSelectedFg NOTIFY selectedStyleChanged FINAL)
+    Q_PROPERTY(QString selectedAccent READ selectedAccent WRITE setSelectedAccent NOTIFY selectedStyleChanged FINAL)
+
 public:
     struct Options
     {
@@ -336,6 +369,44 @@ public:
     QString statusMessage() const { return m_statusMessage; }
     QString errorString() const { return m_errorString; }
 
+    QStringList availableFonts() const { return mmm::bundledLabelFontStems(); }
+    bool hasSelectedAlbum() const;
+    int selectedAlbumId() const;
+    QString selectedAlbumLabel() const;
+    bool selectedNeedsArt() const;
+    bool selectedHasCustomStyle() const;
+    QString selectedSpineText() const;
+    void setSelectedSpineText(const QString &text);
+    int selectedFrontLayout() const;
+    void setSelectedFrontLayout(int layout);
+    double selectedDiscFocus() const;
+    void setSelectedDiscFocus(double focus);
+    double selectedFrontFocus() const;
+    void setSelectedFrontFocus(double focus);
+    int selectedColumns() const;
+    void setSelectedColumns(int cols);
+    bool selectedDurations() const;
+    void setSelectedDurations(bool on);
+    bool selectedUppercase() const;
+    void setSelectedUppercase(bool on);
+    int selectedNumbering() const;
+    void setSelectedNumbering(int numbering);
+    QString selectedSpineFont() const;
+    void setSelectedSpineFont(const QString &font);
+    QString selectedTitleFont() const;
+    void setSelectedTitleFont(const QString &font);
+    QString selectedTextFont() const;
+    void setSelectedTextFont(const QString &font);
+    QString selectedBg() const;
+    void setSelectedBg(const QString &hex);
+    QString selectedFg() const;
+    void setSelectedFg(const QString &hex);
+    QString selectedAccent() const;
+    void setSelectedAccent(const QString &hex);
+
+    Q_INVOKABLE void resetSelectedStyle();
+    Q_INVOKABLE void addCustomDisc(const QString &title, const QString &artist, const QVariantList &tracks);
+
     Q_INVOKABLE void setFolderRootUrl(const QUrl &url);
     Q_INVOKABLE void toggleLibraryArtist(int row);
     Q_INVOKABLE void refreshLibraryTree();
@@ -376,13 +447,16 @@ Q_SIGNALS:
     void lpCommandPreviewChanged();
     void statusMessageChanged();
     void errorStringChanged();
+    void selectedStyleChanged();
     void notice(const QString &text, bool isError);
 
 private:
     void loadSettings();
     void saveSettings();
     void scheduleRender();
+    void scheduleRenderDebounced();
     void startRender();
+    void refreshBatchLibraryCovers();
     void setError(const QString &msg);
     void setStatus(const QString &msg);
     mmm::LabelPrintOptions currentPrintOptions() const;
@@ -392,6 +466,7 @@ private:
 
     Options m_options;
     QThreadPool m_pool;
+    QTimer m_renderDebounce;
     std::shared_ptr<mmm::LabelPreviewStore> m_previewStore = std::make_shared<mmm::LabelPreviewStore>();
     LabelBatchModel m_batch;
     LabelLibraryModel m_libraryModel;

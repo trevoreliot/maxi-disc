@@ -104,8 +104,8 @@ TestCase {
         verify(Playback.currentPath.endsWith("/Radiohead/Kid A/01.flac"));
         rightClick(label);
         tryCompare(menu, "opened", true);
-        compare(menuTexts(menu), ["Go to album", "Add to playlist", "Send to device", "Find cover…", "Edit tags…",
-                                  "Open containing folder"]);
+        compare(menuTexts(menu), ["Go to album", "Add to playlist", "Send to device", "Add album to MD Labels",
+                                  "Find cover…", "Edit tags…", "Open containing folder"]);
         pick(menu, "Open containing folder");
         tryVerify(() => lastOpened().startsWith("show:file://") && lastOpened().endsWith("/Kid%20A/01.flac"), 2000, lastOpened());
         rightClick(label);
@@ -211,7 +211,8 @@ TestCase {
         // The disc: rename, the record mode (a choice), refresh, wipe.
         rightClick(findChild(view, "mdDiscTitle"));
         tryCompare(menu, "opened", true);
-        compare(menuTexts(menu), ["Rename disc…", "Record in SP", "Record in LP2", "Record in LP4", "Refresh", "Wipe disc…"]);
+        compare(menuTexts(menu), ["Rename disc…", "Add disc to MD Labels", "Record in SP", "Record in LP2",
+                                  "Record in LP4", "Refresh", "Wipe disc…"]);
         if (screenshotDir !== "") {
             wait(200);
             grabImage(win.contentItem.parent).save(screenshotDir + "/contextmenu-disc.png");
@@ -231,7 +232,7 @@ TestCase {
         tryVerify(() => artists.count > 0 && artists.itemAtIndex(0) !== null);
         rightClick(artists.itemAtIndex(0));
         tryCompare(menu, "opened", true);
-        compare(menuTexts(menu), ["Add to Sony MZ-NE410", "Play", "Play next", "Add to queue"]);
+        compare(menuTexts(menu), ["Add to Sony MZ-NE410", "Add to MD Labels", "Play", "Play next", "Add to queue"]);
         pick(menu, "Add to Sony MZ-NE410");
         tryVerify(() => MiniDisc.queue.count > 0);
 

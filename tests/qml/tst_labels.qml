@@ -27,6 +27,11 @@ TestCase {
         Labels.selectedPrinter = "";
         Labels.libraryModel.filterText = "";
         Labels.folderModel.filterText = "";
+        for (let i = Labels.libraryModel.count - 1; i >= 0; --i) {
+            const row = Labels.libraryModel.get(i);
+            if (row.isArtist && row.expanded)
+                Labels.toggleLibraryArtist(i);
+        }
         Labels.clearError();
         fakeLabelPrinter.clear();
     }
@@ -187,5 +192,109 @@ TestCase {
         compare(win.currentScreen, Main.LabelsScreen);
         act(win, KeyRouter.Back);
         compare(win.currentScreen, Main.MenuScreen);
+    }
+
+    function test_crossScreenShortcutsAndMiniDiscLabel() {
+        const win = createTemporaryObject(mainComp, tc);
+        tryVerify(() => Labels.libraryModel.count >= 4, 5000);
+
+        // 1. Library album context menu contains "Add to MD Labels" and triggers adding + toast.
+        const firstArtist = Labels.libraryModel.get(0);
+        const entries = ContextMenus.itemEntries("artist", firstArtist.artistId, firstArtist.name);
+        const labelEntry = entries.find(e => e.text === "Add to MD Labels");
+        verify(labelEntry !== undefined);
+        labelEntry.onTriggered();
+        tryVerify(() => Labels.batch.count >= 1, 5000);
+
+        // 2. Export browse menu also offers "Add to MD Labels".
+        const expEntries = win.exportView.browseEntries("artist", firstArtist.artistId, firstArtist.name);
+        verify(expEntries.some(e => e.text === "Add to MD Labels"));
+
+        // 3. MiniDisc custom disc label creation (as used by MiniDiscPane's "Label disc" button / disc menu).
+        const before = Labels.batch.count;
+        Labels.addCustomDisc("Live Mix 99", "MiniDisc", [
+            { title: "Intro", durationMs: 90000 },
+            { title: "Main Theme", durationMs: 245000 },
+        ]);
+        compare(Labels.batch.count, before + 1);
+        compare(Labels.batch.get(before).title, "Live Mix 99");
+        compare(Labels.batch.get(before).sourceKind, "minidisc");
+        tryVerify(() => !Labels.rendering && Labels.pageCount >= 1, 10000);
+    }
+
+    function test_inlineStylingCropAndFindCover() {
+        const win = createTemporaryObject(mainComp, tc);
+        win.showScreen(Main.LabelsScreen);
+        const lv = win.labelsView;
+        tryVerify(() => Labels.libraryModel.count >= 4, 5000);
+
+        // Expand Radiohead and add OK Computer + Kid A.
+        let rh = -1;
+        for (let i = 0; i < Labels.libraryModel.count; ++i) {
+            if (Labels.libraryModel.get(i).name === "Radiohead") { rh = i; break; }
+        }
+        verify(rh >= 0);
+        Labels.toggleLibraryArtist(rh);
+        Labels.addLibraryAlbum(Labels.libraryModel.get(rh + 1).albumId);
+        Labels.addLibraryAlbum(Labels.libraryModel.get(rh + 2).albumId);
+        tryCompare(Labels.batch, "count", 2, 5000);
+        tryVerify(() => !Labels.rendering && Labels.previewRevision > 0, 10000);
+
+        // Open inline Style drawer.
+        const styleBtn = findChild(lv, "stylePanelToggle");
+        verify(styleBtn !== null && styleBtn.visible);
+        mouseClick(styleBtn);
+        verify(lv.stylePanelOpen);
+        const drawer = findChild(lv, "labelStyleDrawer");
+        verify(drawer !== null && drawer.visible);
+        verify(Labels.selectedAlbumId > 0);
+        verify(!Labels.selectedHasCustomStyle);
+
+        // Tweak spine text, front layout (Fill), disc/front crop focus, tracklist options, fonts, and colours.
+        const revBefore = Labels.previewRevision;
+        Labels.selectedSpineText = "RH · OKC";
+        Labels.selectedFrontLayout = 2; // Fill
+        Labels.selectedDiscFocus = 0.25;
+        Labels.selectedFrontFocus = 0.75;
+        Labels.selectedColumns = 2;
+        Labels.selectedDurations = false;
+        Labels.selectedUppercase = false;
+        Labels.selectedNumbering = 1;
+        Labels.selectedSpineFont = "CrimsonText-SemiBold";
+        Labels.selectedTitleFont = "CrimsonText-Bold";
+        Labels.selectedTextFont = "SpaceMono-Regular";
+        Labels.selectedBg = "#121520";
+        Labels.selectedFg = "#f5f5f5";
+        Labels.selectedAccent = "#e0a030";
+
+        verify(Labels.selectedHasCustomStyle);
+        tryVerify(() => !Labels.rendering && Labels.previewRevision > revBefore, 10000);
+
+        if (screenshotDir !== "") {
+            wait(100);
+            grabImage(win.contentItem.parent).save(screenshotDir + "/labels-style-drawer.png");
+        }
+
+        // Quick "Find cover…" opens ArtworkFinderDialog for this library album.
+        const artBtn = findChild(lv, "labelFindArtButton");
+        verify(artBtn !== null && artBtn.visible);
+        mouseClick(artBtn);
+        tryCompare(win.artworkFinderDialog, "opened", true, 3000);
+        win.artworkFinderDialog.close();
+        tryCompare(win.artworkFinderDialog, "visible", false, 3000);
+
+        // Reset auto restores auto-palette and clears spine override.
+        const revStyled = Labels.previewRevision;
+        const resetBtn = findChild(lv, "resetStyleButton");
+        verify(resetBtn !== null && resetBtn.enabled);
+        mouseClick(resetBtn);
+        compare(Labels.selectedSpineText, "");
+        verify(!Labels.selectedHasCustomStyle);
+        tryVerify(() => !Labels.rendering && Labels.previewRevision > revStyled, 10000);
+
+        // Esc closes Style drawer first (stays on LabelsScreen).
+        act(win, KeyRouter.Back);
+        verify(!lv.stylePanelOpen);
+        compare(win.currentScreen, Main.LabelsScreen);
     }
 }

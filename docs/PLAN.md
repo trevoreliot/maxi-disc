@@ -285,7 +285,7 @@ Print-ready MiniDisc disc, spine, and slipcase sticker sheets (5 labels per albu
   `lp`, dry-run `lp` command preview); `KeyRouter` navigation + QML tests + screenshots. User test: pick
   albums from both the library and a chosen folder, preview both pages (with and without guides), and
   print a grayscale proof on plain paper.
-- [ ] **L3 Cross-screen label shortcuts & per-album styling** — Done when: right-click "Add to MD Labels"
+- [x] **L3 Cross-screen label shortcuts & per-album styling** — Done when: right-click "Add to MD Labels"
   works across `1 Music Library`, `3 MD Visualizer`, and `2 Export` (and from `MiniDiscPane` for the
   recorded/current disc) with a `Toast` confirmation; `LabelsView` offers inline per-album styling & crop
   controls (front `fit-left` / `fit-right` / `fill`, disc & front focus, custom `spine_text`, columns,

@@ -205,7 +205,7 @@ Item {
         ];
     }
 
-    // An Export browse row: onto the selected device first, then playing it.
+    // An Export browse row: onto the selected device first, then MD Labels, then playing it.
     function browseEntries(kind: string, id: int, name: string): var {
         return [
             { text: SendToDevice.canSend ? qsTr("Add to %1").arg(SendToDevice.targetName) : qsTr("Add to device"), hint: "i",
@@ -215,8 +215,16 @@ Item {
                       OnDevice.active = false; // show where it went
                   SendToDevice.sendItem(kind, id, name);
               } },
+            { text: qsTr("Add to MD Labels"),
+              onTriggered: () => Labels.addLibraryItem(kind, id) },
             ContextMenus.separator(),
         ].concat(ContextMenus.playbackEntries(kind, id));
+    }
+
+    function addCurrentMiniDiscToLabels() {
+        if (!MiniDisc.hasDisc || MiniDisc.trackCount === 0)
+            return;
+        Labels.addCustomDisc(MiniDisc.discTitle, "", MiniDisc.tracks.exportTracks());
     }
 
     // A disc track (`item`: its delegate, which knows `marked` / `protectedTrack`). One of several
@@ -261,6 +269,8 @@ Item {
         const modes = [qsTr("Record in SP"), qsTr("Record in LP2"), qsTr("Record in LP4")];
         const entries = [
             { text: qsTr("Rename disc…"), hint: "N", enabled: MiniDisc.canEdit, onTriggered: () => root.renameMdRequested(true, -1) },
+            { text: qsTr("Add disc to MD Labels"), enabled: MiniDisc.hasDisc && MiniDisc.trackCount > 0,
+              onTriggered: () => root.addCurrentMiniDiscToLabels() },
             ContextMenus.separator(),
         ];
         for (let m = 0; m < 3; ++m) {
@@ -882,6 +892,7 @@ Item {
                     }
                     onRenameTrackRequested: index => root.renameMdRequested(false, index)
                     onRenameDiscRequested: root.renameMdRequested(true, -1)
+                    onLabelDiscRequested: root.addCurrentMiniDiscToLabels()
                     onMenuRequested: (what, row, item, x, y) => root.openPaneMenu(what, row, item, x, y)
                 }
             }

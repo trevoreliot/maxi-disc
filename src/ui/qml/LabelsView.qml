@@ -28,6 +28,7 @@ Item {
     property int leftPane: LabelsView.Source
     property int sourceTab: LabelsView.LibrarySource
     property bool zoomFull: false
+    property bool stylePanelOpen: false
 
     onSearchTextChanged: {
         Labels.libraryModel.filterText = searchText;
@@ -41,6 +42,7 @@ Item {
     readonly property alias batchList: batchListView
 
     signal interacted()
+    signal findArtRequested(int albumId)
 
     // Enter (`activate`): expand/collapse an artist row, or add an album row.
     // `i` (`addArtistToo = true`): also lets you add every album of a highlighted artist at once.
@@ -78,6 +80,10 @@ Item {
     function back(): bool {
         if (Labels.testSheetMode) {
             Labels.exitTestSheet();
+            return true;
+        }
+        if (stylePanelOpen) {
+            stylePanelOpen = false;
             return true;
         }
         if (zoomFull) {
@@ -725,6 +731,8 @@ Item {
                                 required property bool hasArt
                                 required property bool lowResArt
                                 required property var warnings
+                                required property int albumId
+                                required property bool hasCustomStyle
 
                                 width: batchListView.width
                                 current: index === Labels.batch.currentIndex
@@ -738,6 +746,10 @@ Item {
                                     Labels.batch.currentIndex = index;
                                     root.focusedPane = LabelsView.Batch;
                                     root.interacted();
+                                }
+                                onDoubleClicked: {
+                                    Labels.batch.currentIndex = index;
+                                    root.stylePanelOpen = true;
                                 }
 
                                 contentItem: RowLayout {
@@ -766,10 +778,22 @@ Item {
                                                   + (!batchRow.hasArt ? qsTr("no art")
                                                      : batchRow.lowResArt ? qsTr("%1 px (low-res)").arg(batchRow.artPx)
                                                                           : qsTr("%1 px").arg(batchRow.artPx))
+                                                  + (batchRow.hasCustomStyle ? " · " + qsTr("styled") : "")
                                             font.pixelSize: Theme.fontMicro
                                             color: (!batchRow.hasArt || batchRow.lowResArt) ? Theme.errorText : Theme.textMuted
                                             elide: Text.ElideRight
                                         }
+                                    }
+                                    ToolButton {
+                                        text: "⚙"
+                                        focusPolicy: Qt.NoFocus
+                                        onClicked: {
+                                            const same = Labels.batch.currentIndex === batchRow.index;
+                                            Labels.batch.currentIndex = batchRow.index;
+                                            root.stylePanelOpen = same ? !root.stylePanelOpen : true;
+                                        }
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: qsTr("Style & crop this album")
                                     }
                                     ToolButton {
                                         text: "✕"
@@ -854,6 +878,20 @@ Item {
                     }
 
                     Button {
+                        objectName: "stylePanelToggle"
+                        visible: Labels.hasSelectedAlbum && !Labels.testSheetMode
+                        text: qsTr("Style")
+                        checkable: true
+                        checked: root.stylePanelOpen
+                        highlighted: checked
+                        flat: !checked
+                        focusPolicy: Qt.NoFocus
+                        onClicked: root.stylePanelOpen = !root.stylePanelOpen
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Tweak crop, spine text, layout, fonts, and colours for the selected album")
+                    }
+
+                    Button {
                         objectName: "zoomToggleButton"
                         visible: Labels.pageCount > 0
                         text: root.zoomFull ? qsTr("Fit") : qsTr("100%")
@@ -895,7 +933,12 @@ Item {
                 color: Theme.border
             }
 
-            // Main PDF page preview canvas
+            // Main PDF page preview canvas + optional L3 inline per-album Style & Crop drawer
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
             Rectangle {
                 id: previewCanvas
                 Layout.fillWidth: true
@@ -996,6 +1039,310 @@ Item {
                     running: Labels.rendering
                     visible: running
                 }
+            }
+
+            // L3: Inline per-album style & crop drawer
+            Rectangle {
+                id: styleDrawer
+                objectName: "labelStyleDrawer"
+                Layout.preferredWidth: 290
+                Layout.fillHeight: true
+                visible: root.stylePanelOpen && Labels.hasSelectedAlbum && !Labels.testSheetMode
+                color: Theme.surface
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: 1
+                    color: Theme.border
+                }
+
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.leftMargin: 1
+                    contentWidth: availableWidth
+                    clip: true
+
+                    ColumnLayout {
+                        width: styleDrawer.width - 2 * Theme.spaceSM - 1
+                        x: Theme.spaceSM
+                        y: Theme.spaceSM
+                        spacing: Theme.spaceSM
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceXS
+                            Label {
+                                Layout.fillWidth: true
+                                text: Labels.selectedAlbumLabel
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Button {
+                                objectName: "resetStyleButton"
+                                text: qsTr("Reset auto")
+                                flat: true
+                                enabled: Labels.selectedHasCustomStyle
+                                focusPolicy: Qt.NoFocus
+                                onClicked: Labels.resetSelectedStyle()
+                            }
+                        }
+
+                        Button {
+                            objectName: "labelFindArtButton"
+                            Layout.fillWidth: true
+                            visible: Labels.selectedAlbumId > 0
+                            highlighted: Labels.selectedNeedsArt
+                            text: Labels.selectedNeedsArt ? qsTr("Find higher-res cover… (a)") : qsTr("Find cover… (a)")
+                            focusPolicy: Qt.NoFocus
+                            onClicked: root.findArtRequested(Labels.selectedAlbumId)
+                        }
+
+                        Label {
+                            text: qsTr("Custom spine text")
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.textSecondary
+                        }
+                        TextField {
+                            id: spineField
+                            objectName: "spineTextField"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Auto: Artist · Album")
+                            text: Labels.selectedSpineText
+                            onTextEdited: Labels.selectedSpineText = text
+                        }
+
+                        Label {
+                            text: qsTr("Slipcase front layout")
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.textSecondary
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Repeater {
+                                model: [qsTr("Fit left"), qsTr("Fit right"), qsTr("Fill")]
+                                delegate: Button {
+                                    required property int index
+                                    required property string modelData
+                                    objectName: index === 0 ? "frontFitLeftButton"
+                                              : index === 1 ? "frontFitRightButton" : "frontFillButton"
+                                    Layout.fillWidth: true
+                                    text: modelData
+                                    checkable: true
+                                    checked: Labels.selectedFrontLayout === index
+                                    highlighted: checked
+                                    focusPolicy: Qt.NoFocus
+                                    onClicked: Labels.selectedFrontLayout = index
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Disc crop (horizontal)")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.textSecondary
+                            }
+                            Label {
+                                text: Math.round(Labels.selectedDiscFocus * 100) + "%"
+                                font.pixelSize: Theme.fontMicro
+                                font.family: Theme.fontMono
+                                color: Theme.textMuted
+                            }
+                        }
+                        Slider {
+                            objectName: "discFocusSlider"
+                            Layout.fillWidth: true
+                            from: 0.0
+                            to: 1.0
+                            stepSize: 0.05
+                            value: Labels.selectedDiscFocus
+                            focusPolicy: Qt.NoFocus
+                            onMoved: Labels.selectedDiscFocus = value
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            opacity: Labels.selectedFrontLayout === 2 ? 1.0 : 0.45
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Front crop (vertical, Fill)")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.textSecondary
+                            }
+                            Label {
+                                text: Math.round(Labels.selectedFrontFocus * 100) + "%"
+                                font.pixelSize: Theme.fontMicro
+                                font.family: Theme.fontMono
+                                color: Theme.textMuted
+                            }
+                        }
+                        Slider {
+                            objectName: "frontFocusSlider"
+                            Layout.fillWidth: true
+                            enabled: Labels.selectedFrontLayout === 2
+                            from: 0.0
+                            to: 1.0
+                            stepSize: 0.05
+                            value: Labels.selectedFrontFocus
+                            focusPolicy: Qt.NoFocus
+                            onMoved: Labels.selectedFrontFocus = value
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Theme.spaceSM
+                            rowSpacing: Theme.spaceXS
+
+                            Label { text: qsTr("Columns"); font.pixelSize: Theme.fontSmall; color: Theme.textSecondary }
+                            ComboBox {
+                                objectName: "columnsComboBox"
+                                Layout.fillWidth: true
+                                model: [qsTr("Auto"), "1", "2", "3"]
+                                currentIndex: Labels.selectedColumns
+                                focusPolicy: Qt.NoFocus
+                                onActivated: index => Labels.selectedColumns = index
+                            }
+
+                            Label { text: qsTr("Numbers"); font.pixelSize: Theme.fontSmall; color: Theme.textSecondary }
+                            ComboBox {
+                                objectName: "numberingComboBox"
+                                Layout.fillWidth: true
+                                model: ["01", "1.", qsTr("None")]
+                                currentIndex: Labels.selectedNumbering
+                                focusPolicy: Qt.NoFocus
+                                onActivated: index => Labels.selectedNumbering = index
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceMD
+                            CheckBox {
+                                objectName: "durationsCheck"
+                                text: qsTr("Durations")
+                                checked: Labels.selectedDurations
+                                focusPolicy: Qt.NoFocus
+                                onToggled: Labels.selectedDurations = checked
+                            }
+                            CheckBox {
+                                objectName: "uppercaseCheck"
+                                text: qsTr("Uppercase")
+                                checked: Labels.selectedUppercase
+                                focusPolicy: Qt.NoFocus
+                                onToggled: Labels.selectedUppercase = checked
+                            }
+                        }
+
+                        Label { text: qsTr("Fonts"); font.pixelSize: Theme.fontSmall; color: Theme.textSecondary }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Theme.spaceXS
+                            rowSpacing: Theme.spaceXS
+
+                            Label { text: qsTr("Spine"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            ComboBox {
+                                objectName: "spineFontCombo"
+                                Layout.fillWidth: true
+                                model: Labels.availableFonts
+                                currentIndex: {
+                                    for (let i = 0; i < Labels.availableFonts.length; ++i)
+                                        if (Labels.availableFonts[i] === Labels.selectedSpineFont) return i;
+                                    return 0;
+                                }
+                                focusPolicy: Qt.NoFocus
+                                onActivated: index => Labels.selectedSpineFont = Labels.availableFonts[index]
+                            }
+
+                            Label { text: qsTr("Title"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            ComboBox {
+                                objectName: "titleFontCombo"
+                                Layout.fillWidth: true
+                                model: Labels.availableFonts
+                                currentIndex: {
+                                    for (let i = 0; i < Labels.availableFonts.length; ++i)
+                                        if (Labels.availableFonts[i] === Labels.selectedTitleFont) return i;
+                                    return 0;
+                                }
+                                focusPolicy: Qt.NoFocus
+                                onActivated: index => Labels.selectedTitleFont = Labels.availableFonts[index]
+                            }
+
+                            Label { text: qsTr("Tracks"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            ComboBox {
+                                objectName: "textFontCombo"
+                                Layout.fillWidth: true
+                                model: Labels.availableFonts
+                                currentIndex: {
+                                    for (let i = 0; i < Labels.availableFonts.length; ++i)
+                                        if (Labels.availableFonts[i] === Labels.selectedTextFont) return i;
+                                    return 0;
+                                }
+                                focusPolicy: Qt.NoFocus
+                                onActivated: index => Labels.selectedTextFont = Labels.availableFonts[index]
+                            }
+                        }
+
+                        Label { text: qsTr("Colours (#rrggbb)"); font.pixelSize: Theme.fontSmall; color: Theme.textSecondary }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 3
+                            columnSpacing: Theme.spaceXS
+                            rowSpacing: Theme.spaceXS
+
+                            Label { text: qsTr("Bg"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            Rectangle {
+                                implicitWidth: 18; implicitHeight: 18; radius: Theme.radiusSmall
+                                color: Labels.selectedBg !== "" ? Labels.selectedBg : Theme.surfaceInset
+                                border.color: Theme.borderStrong
+                            }
+                            TextField {
+                                objectName: "bgColorField"
+                                Layout.fillWidth: true
+                                font.family: Theme.fontMono
+                                text: Labels.selectedBg
+                                onTextEdited: Labels.selectedBg = text
+                            }
+
+                            Label { text: qsTr("Text"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            Rectangle {
+                                implicitWidth: 18; implicitHeight: 18; radius: Theme.radiusSmall
+                                color: Labels.selectedFg !== "" ? Labels.selectedFg : Theme.surfaceInset
+                                border.color: Theme.borderStrong
+                            }
+                            TextField {
+                                objectName: "fgColorField"
+                                Layout.fillWidth: true
+                                font.family: Theme.fontMono
+                                text: Labels.selectedFg
+                                onTextEdited: Labels.selectedFg = text
+                            }
+
+                            Label { text: qsTr("Accent"); font.pixelSize: Theme.fontMicro; color: Theme.textMuted }
+                            Rectangle {
+                                implicitWidth: 18; implicitHeight: 18; radius: Theme.radiusSmall
+                                color: Labels.selectedAccent !== "" ? Labels.selectedAccent : Theme.surfaceInset
+                                border.color: Theme.borderStrong
+                            }
+                            TextField {
+                                objectName: "accentColorField"
+                                Layout.fillWidth: true
+                                font.family: Theme.fontMono
+                                text: Labels.selectedAccent
+                                onTextEdited: Labels.selectedAccent = text
+                            }
+                        }
+
+                        Item { Layout.preferredHeight: Theme.spaceSM }
+                    }
+                }
+            }
             }
 
             // Warnings strip (low-res art, squeezed spine, shortened tracks)

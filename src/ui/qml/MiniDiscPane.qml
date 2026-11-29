@@ -19,6 +19,7 @@ Item {
     signal interacted()
     signal renameTrackRequested(int index)
     signal renameDiscRequested()
+    signal labelDiscRequested()
 
     // Right-click menus (Q2): ExportView builds them (it has the actions). `what`: the row's kind
     // (or the empty space's); `item` the row's delegate (or the list), (x, y) in it.
@@ -135,6 +136,17 @@ Item {
                 font.italic: MiniDisc.discTitle === ""
                 color: MiniDisc.discTitle !== "" ? Theme.textPrimary : Theme.textMuted
                 elide: Text.ElideRight
+            }
+            Button {
+                objectName: "mdLabelDiscButton"
+                text: qsTr("Label disc")
+                flat: true
+                enabled: MiniDisc.hasDisc && MiniDisc.trackCount > 0
+                focusPolicy: Qt.NoFocus
+                onClicked: root.labelDiscRequested()
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Add this disc's track list to 4 MD Labels")
             }
             Button {
                 objectName: "mdRenameDiscButton"

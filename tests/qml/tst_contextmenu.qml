@@ -106,7 +106,7 @@ TestCase {
         rightClick(tile(win, "Abbey Road"));
         tryCompare(menu, "opened", true);
         compare(menuTexts(menu), ["Play", "Play next", "Add to queue", "Add to playlist", "Send to device",
-                                  "Find cover…", "Edit tags…", "Open folder"]);
+                                  "Add to MD Labels", "Find cover…", "Edit tags…", "Open folder"]);
         verify(!menuItem(menu, "Send to device").enabled); // no device in the tests
         verify(win.libraryView.content === LibraryView.Grid); // right-click doesn't open it
         wait(100);
@@ -313,7 +313,8 @@ TestCase {
         const shownBefore = win.libraryView.filterLabel;
         rightClick(artists.itemAtIndex(0));
         tryCompare(menu, "opened", true);
-        compare(menuTexts(menu), ["Play", "Play next", "Add to queue", "Add to playlist", "Send to device"]);
+        compare(menuTexts(menu), ["Play", "Play next", "Add to queue", "Add to playlist", "Send to device",
+                                  "Add to MD Labels"]);
         compare(browse.contextTarget, 0); // outlined, not selected
         compare(win.libraryView.filterLabel, shownBefore);
         keyClick(Qt.Key_Escape);

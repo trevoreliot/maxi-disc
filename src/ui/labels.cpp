@@ -60,6 +60,10 @@ QVariant LabelBatchModel::data(const QModelIndex &index, int role) const
         return e.sourceKind;
     case WarningsRole:
         return e.warnings;
+    case AlbumIdRole:
+        return e.libraryAlbumId;
+    case HasCustomStyleRole:
+        return e.hasCustomStyle;
     }
     return {};
 }
@@ -77,6 +81,8 @@ QHash<int, QByteArray> LabelBatchModel::roleNames() const
         {LowResArtRole, "lowResArt"},
         {SourceKindRole, "sourceKind"},
         {WarningsRole, "warnings"},
+        {AlbumIdRole, "albumId"},
+        {HasCustomStyleRole, "hasCustomStyle"},
     };
 }
 
@@ -179,7 +185,31 @@ QVariantMap LabelBatchModel::get(int row) const
         {QStringLiteral("lowResArt"), e.artPx > 0 && e.artPx < mmm::labelArtPxNeeded()},
         {QStringLiteral("sourceKind"), e.sourceKind},
         {QStringLiteral("warnings"), e.warnings},
+        {QStringLiteral("albumId"), e.libraryAlbumId},
+        {QStringLiteral("hasCustomStyle"), e.hasCustomStyle},
     };
+}
+
+LabelBatchModel::Entry *LabelBatchModel::entryAt(int index)
+{
+    if (index < 0 || index >= static_cast<int>(m_entries.size()))
+        return nullptr;
+    return &m_entries[index];
+}
+
+const LabelBatchModel::Entry *LabelBatchModel::entryAt(int index) const
+{
+    if (index < 0 || index >= static_cast<int>(m_entries.size()))
+        return nullptr;
+    return &m_entries[index];
+}
+
+void LabelBatchModel::notifyEntryChanged(int index)
+{
+    if (index < 0 || index >= static_cast<int>(m_entries.size()))
+        return;
+    const QModelIndex idx = this->index(index);
+    Q_EMIT dataChanged(idx, idx);
 }
 
 // ============================================================================
@@ -525,6 +555,15 @@ void LabelLibraryModel::rebuildRows()
 
 namespace {
 
+void initEntryStyle(LabelBatchModel::Entry &entry)
+{
+    entry.autoStyle = entry.coverImage.isNull()
+        ? mmm::LabelStyle{}
+        : mmm::defaultLabelStyle(mmm::extractLabelPalette(entry.coverImage));
+    entry.style = entry.autoStyle;
+    entry.hasCustomStyle = false;
+}
+
 LabelBatchModel::Entry buildEntryFromLibraryAlbum(const mmm::Database &db, qint64 albumId)
 {
     LabelBatchModel::Entry entry;
@@ -536,6 +575,7 @@ LabelBatchModel::Entry buildEntryFromLibraryAlbum(const mmm::Database &db, qint6
 
     entry.key = QStringLiteral("album:%1").arg(row.id);
     entry.sourceKind = QStringLiteral("library");
+    entry.libraryAlbumId = static_cast<int>(row.id);
     entry.album.artist = row.artist;
     entry.album.title = row.title;
     if (row.year > 0)
@@ -562,6 +602,53 @@ LabelBatchModel::Entry buildEntryFromLibraryAlbum(const mmm::Database &db, qint6
     entry.coverImage = mmm::loadLabelCoverImage(entry.album);
     if (!entry.coverImage.isNull())
         entry.artPx = std::min(entry.coverImage.width(), entry.coverImage.height());
+    initEntryStyle(entry);
+    return entry;
+}
+
+LabelBatchModel::Entry buildEntryFromPlaylist(const mmm::Database &db, qint64 playlistId)
+{
+    LabelBatchModel::Entry entry;
+    const mmm::LibraryQuery q(db);
+    QString playlistName;
+    for (const auto &p : q.playlists()) {
+        if (p.id == playlistId) {
+            playlistName = p.name;
+            break;
+        }
+    }
+    if (playlistName.isEmpty())
+        return entry;
+
+    entry.key = QStringLiteral("playlist:%1").arg(playlistId);
+    entry.sourceKind = QStringLiteral("library");
+    entry.album.artist = QStringLiteral("Mix Disc");
+    entry.album.title = playlistName;
+
+    const auto tracks = q.playlistTracks(playlistId);
+    entry.album.tracks.reserve(tracks.size());
+    int num = 1;
+    for (const mmm::TrackRow &t : tracks) {
+        const QString title = t.artist.isEmpty() ? t.title : QStringLiteral("%1 — %2").arg(t.artist, t.title);
+        entry.album.tracks.append(mmm::LabelTrack{
+            .disc = 1,
+            .number = num++,
+            .title = title,
+            .durationSec = static_cast<double>(t.durationMs) / 1000.0,
+        });
+        if (!entry.album.hasCover()) {
+            if (!t.coverPath.isEmpty()) {
+                entry.album.coverPath = t.coverPath;
+            } else if (t.hasEmbeddedArt && !t.path.isEmpty()) {
+                if (const auto pic = mmm::TagReader::readCover(t.path); pic && !pic->data.isEmpty())
+                    entry.album.coverData = pic->data;
+            }
+        }
+    }
+    entry.coverImage = mmm::loadLabelCoverImage(entry.album);
+    if (!entry.coverImage.isNull())
+        entry.artPx = std::min(entry.coverImage.width(), entry.coverImage.height());
+    initEntryStyle(entry);
     return entry;
 }
 
@@ -584,7 +671,13 @@ Labels::Labels(Options options, QObject *parent)
     mmm::LabelFonts::registerBundledFonts();
     loadSettings();
 
+    m_renderDebounce.setSingleShot(true);
+    m_renderDebounce.setInterval(120);
+    connect(&m_renderDebounce, &QTimer::timeout, this, &Labels::startRender);
+
     connect(&m_batch, &LabelBatchModel::countChanged, this, &Labels::batchSummaryChanged);
+    connect(&m_batch, &LabelBatchModel::countChanged, this, &Labels::selectedStyleChanged);
+    connect(&m_batch, &LabelBatchModel::currentIndexChanged, this, &Labels::selectedStyleChanged);
     connect(this, &Labels::paperChanged, this, &Labels::batchSummaryChanged);
     connect(this, &Labels::paperChanged, this, &Labels::lpCommandPreviewChanged);
     connect(this, &Labels::printOptionsChanged, this, &Labels::lpCommandPreviewChanged);
@@ -595,8 +688,10 @@ Labels::Labels(Options options, QObject *parent)
     if (m_options.discoverPrintersOnStart)
         refreshPrinters();
 
-    if (auto *lib = Library::instance())
+    if (auto *lib = Library::instance()) {
         connect(lib, &Library::changed, this, &Labels::refreshLibraryTree);
+        connect(lib, &Library::changed, this, &Labels::refreshBatchLibraryCovers);
+    }
     refreshLibraryTree();
 }
 
@@ -843,11 +938,17 @@ void Labels::addLibraryItem(const QString &kind, int id)
         }
 
         QList<LabelBatchModel::Entry> loaded;
-        loaded.reserve(albumIds.size());
-        for (const qint64 aid : albumIds) {
-            auto entry = buildEntryFromLibraryAlbum(db, aid);
+        if (kind == QLatin1StringView("playlist")) {
+            auto entry = buildEntryFromPlaylist(db, id);
             if (!entry.key.isEmpty())
                 loaded.append(std::move(entry));
+        } else {
+            loaded.reserve(albumIds.size());
+            for (const qint64 aid : albumIds) {
+                auto entry = buildEntryFromLibraryAlbum(db, aid);
+                if (!entry.key.isEmpty())
+                    loaded.append(std::move(entry));
+            }
         }
 
         QMetaObject::invokeMethod(this, [this, loaded = std::move(loaded)]() mutable {
@@ -897,6 +998,7 @@ void Labels::addFolderAlbum(const QString &folderPath, const QString &artistName
         entry.coverImage = mmm::loadLabelCoverImage(entry.album);
         if (!entry.coverImage.isNull())
             entry.artPx = std::min(entry.coverImage.width(), entry.coverImage.height());
+        initEntryStyle(entry);
 
         QMetaObject::invokeMethod(this, [this, entry = std::move(entry)]() mutable {
             if (m_batch.containsKey(entry.key)) {
@@ -993,7 +1095,13 @@ bool Labels::savePdfAs(const QUrl &destUrl)
 
 void Labels::scheduleRender()
 {
+    m_renderDebounce.stop();
     startRender();
+}
+
+void Labels::scheduleRenderDebounced()
+{
+    m_renderDebounce.start();
 }
 
 void Labels::startRender()
@@ -1030,7 +1138,7 @@ void Labels::startRender()
         for (const auto &e : entries) {
             items.append(mmm::LabelSheetItem{
                 .album = e.album,
-                .style = std::nullopt,
+                .style = e.style,
                 .coverImage = e.coverImage,
             });
         }
@@ -1148,4 +1256,437 @@ void Labels::setStatus(const QString &msg)
 {
     m_statusMessage = msg;
     Q_EMIT statusMessageChanged();
+}
+
+// ============================================================================
+// L3: Per-album styling, crop controls, cover refresh, and MiniDisc disc labels
+// ============================================================================
+
+bool Labels::hasSelectedAlbum() const
+{
+    return m_batch.entryAt(m_batch.currentIndex()) != nullptr;
+}
+
+int Labels::selectedAlbumId() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->libraryAlbumId : 0;
+}
+
+QString Labels::selectedAlbumLabel() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return {};
+    return e->album.artist.isEmpty() ? e->album.title
+                                     : QStringLiteral("%1 — %2").arg(e->album.title, e->album.artist);
+}
+
+bool Labels::selectedNeedsArt() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e && (e->artPx <= 0 || e->artPx < mmm::labelArtPxNeeded());
+}
+
+bool Labels::selectedHasCustomStyle() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e && e->hasCustomStyle;
+}
+
+QString Labels::selectedSpineText() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->album.spineText : QString();
+}
+
+void Labels::setSelectedSpineText(const QString &text)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->album.spineText == text)
+        return;
+    e->album.spineText = text;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+int Labels::selectedFrontLayout() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return 0;
+    switch (e->style.front) {
+    case mmm::FrontLayout::FitLeft: return 0;
+    case mmm::FrontLayout::FitRight: return 1;
+    case mmm::FrontLayout::Fill: return 2;
+    }
+    return 0;
+}
+
+void Labels::setSelectedFrontLayout(int layout)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return;
+    const auto next = layout == 1 ? mmm::FrontLayout::FitRight
+                    : layout == 2 ? mmm::FrontLayout::Fill
+                                  : mmm::FrontLayout::FitLeft;
+    if (e->style.front == next)
+        return;
+    e->style.front = next;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+double Labels::selectedDiscFocus() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.discFocus : 0.5;
+}
+
+void Labels::setSelectedDiscFocus(double focus)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const double clamped = std::clamp(focus, 0.0, 1.0);
+    if (!e || std::abs(e->style.discFocus - clamped) < 1e-4)
+        return;
+    e->style.discFocus = clamped;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+double Labels::selectedFrontFocus() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.frontFocus : 0.5;
+}
+
+void Labels::setSelectedFrontFocus(double focus)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const double clamped = std::clamp(focus, 0.0, 1.0);
+    if (!e || std::abs(e->style.frontFocus - clamped) < 1e-4)
+        return;
+    e->style.frontFocus = clamped;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+int Labels::selectedColumns() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.columns : 0;
+}
+
+void Labels::setSelectedColumns(int cols)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const int clamped = std::clamp(cols, 0, 3);
+    if (!e || e->style.columns == clamped)
+        return;
+    e->style.columns = clamped;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+bool Labels::selectedDurations() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.durations : true;
+}
+
+void Labels::setSelectedDurations(bool on)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->style.durations == on)
+        return;
+    e->style.durations = on;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+bool Labels::selectedUppercase() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.uppercase : true;
+}
+
+void Labels::setSelectedUppercase(bool on)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->style.uppercase == on)
+        return;
+    e->style.uppercase = on;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+int Labels::selectedNumbering() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return 0;
+    switch (e->style.numbering) {
+    case mmm::TrackNumbering::ZeroPadded: return 0;
+    case mmm::TrackNumbering::Plain: return 1;
+    case mmm::TrackNumbering::None: return 2;
+    }
+    return 0;
+}
+
+void Labels::setSelectedNumbering(int numbering)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return;
+    const auto next = numbering == 1 ? mmm::TrackNumbering::Plain
+                    : numbering == 2 ? mmm::TrackNumbering::None
+                                     : mmm::TrackNumbering::ZeroPadded;
+    if (e->style.numbering == next)
+        return;
+    e->style.numbering = next;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+QString Labels::selectedSpineFont() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.spineFont : QString();
+}
+
+void Labels::setSelectedSpineFont(const QString &font)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->style.spineFont == font || !mmm::bundledLabelFontStems().contains(font))
+        return;
+    e->style.spineFont = font;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+QString Labels::selectedTitleFont() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.titleFont : QString();
+}
+
+void Labels::setSelectedTitleFont(const QString &font)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->style.titleFont == font || !mmm::bundledLabelFontStems().contains(font))
+        return;
+    e->style.titleFont = font;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+QString Labels::selectedTextFont() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.textFont : QString();
+}
+
+void Labels::setSelectedTextFont(const QString &font)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e || e->style.textFont == font || !mmm::bundledLabelFontStems().contains(font))
+        return;
+    e->style.textFont = font;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+QString Labels::selectedBg() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.bg : QString();
+}
+
+void Labels::setSelectedBg(const QString &hex)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const QString trimmed = hex.trimmed();
+    if (!e || !mmm::isValidHexColor(trimmed) || e->style.bg == trimmed)
+        return;
+    e->style.bg = trimmed;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+QString Labels::selectedFg() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.fg : QString();
+}
+
+void Labels::setSelectedFg(const QString &hex)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const QString trimmed = hex.trimmed();
+    if (!e || !mmm::isValidHexColor(trimmed) || e->style.fg == trimmed)
+        return;
+    e->style.fg = trimmed;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+QString Labels::selectedAccent() const
+{
+    const auto *e = m_batch.entryAt(m_batch.currentIndex());
+    return e ? e->style.accent : QString();
+}
+
+void Labels::setSelectedAccent(const QString &hex)
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    const QString trimmed = hex.trimmed();
+    if (!e || !mmm::isValidHexColor(trimmed) || e->style.accent == trimmed)
+        return;
+    e->style.accent = trimmed;
+    e->hasCustomStyle = true;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRenderDebounced();
+}
+
+void Labels::resetSelectedStyle()
+{
+    auto *e = m_batch.entryAt(m_batch.currentIndex());
+    if (!e)
+        return;
+    e->style = e->autoStyle;
+    e->album.spineText.clear();
+    e->hasCustomStyle = false;
+    m_batch.notifyEntryChanged(m_batch.currentIndex());
+    Q_EMIT selectedStyleChanged();
+    scheduleRender();
+}
+
+void Labels::addCustomDisc(const QString &title, const QString &artist, const QVariantList &tracks)
+{
+    const QString cleanTitle = title.trimmed().isEmpty() ? QStringLiteral("Untitled MiniDisc") : title.trimmed();
+    const QString cleanArtist = artist.trimmed().isEmpty() ? QStringLiteral("MiniDisc") : artist.trimmed();
+    const QString key = QStringLiteral("minidisc:%1:%2").arg(cleanArtist, cleanTitle);
+
+    LabelBatchModel::Entry entry;
+    entry.key = key;
+    entry.sourceKind = QStringLiteral("minidisc");
+    entry.album.title = cleanTitle;
+    entry.album.artist = cleanArtist;
+
+    int num = 1;
+    entry.album.tracks.reserve(tracks.size());
+    for (const QVariant &v : tracks) {
+        const QVariantMap m = v.toMap();
+        const QString tTitle = m.value(QStringLiteral("title")).toString().trimmed();
+        double durSec = m.value(QStringLiteral("durationSec")).toDouble();
+        if (durSec <= 0.0)
+            durSec = m.value(QStringLiteral("durationMs")).toDouble() / 1000.0;
+        entry.album.tracks.append(mmm::LabelTrack{
+            .disc = 1,
+            .number = num++,
+            .title = tTitle.isEmpty() ? QStringLiteral("Track %1").arg(num - 1) : tTitle,
+            .durationSec = durSec,
+        });
+    }
+    initEntryStyle(entry);
+
+    if (m_batch.containsKey(entry.key)) {
+        Q_EMIT notice(QStringLiteral("Already in label batch"), false);
+        return;
+    }
+    m_batch.appendEntry(std::move(entry));
+    if (m_testSheetMode) {
+        m_testSheetMode = false;
+        Q_EMIT testSheetModeChanged();
+        Q_EMIT batchSummaryChanged();
+    }
+    scheduleRender();
+    Q_EMIT notice(QStringLiteral("Added “%1” to MD Labels").arg(cleanTitle), false);
+}
+
+void Labels::refreshBatchLibraryCovers()
+{
+    if (m_options.databasePath.isEmpty())
+        return;
+    QList<int> albumIds;
+    for (const auto &e : m_batch.entries()) {
+        if (e.libraryAlbumId > 0)
+            albumIds.append(e.libraryAlbumId);
+    }
+    if (albumIds.isEmpty())
+        return;
+
+    const QString dbPath = m_options.databasePath;
+    m_pool.start([this, dbPath, albumIds] {
+        mmm::Database db;
+        QString err;
+        if (!db.open(dbPath, &err))
+            return;
+        QList<LabelBatchModel::Entry> refreshed;
+        refreshed.reserve(albumIds.size());
+        for (const int aid : albumIds) {
+            auto e = buildEntryFromLibraryAlbum(db, aid);
+            if (!e.key.isEmpty())
+                refreshed.append(std::move(e));
+        }
+        QMetaObject::invokeMethod(this, [this, refreshed = std::move(refreshed)]() mutable {
+            bool changed = false;
+            for (auto &fresh : refreshed) {
+                for (int i = 0; i < m_batch.count(); ++i) {
+                    auto *existing = m_batch.entryAt(i);
+                    if (!existing || existing->key != fresh.key)
+                        continue;
+                    if (existing->artPx != fresh.artPx || existing->album.coverPath != fresh.album.coverPath
+                        || existing->album.coverData != fresh.album.coverData
+                        || existing->album.title != fresh.album.title
+                        || existing->album.artist != fresh.album.artist) {
+                        const QString savedSpine = existing->album.spineText;
+                        existing->album = fresh.album;
+                        existing->album.spineText = savedSpine;
+                        existing->coverImage = fresh.coverImage;
+                        existing->artPx = fresh.artPx;
+                        existing->autoStyle = fresh.autoStyle;
+                        if (!existing->hasCustomStyle)
+                            existing->style = fresh.autoStyle;
+                        m_batch.notifyEntryChanged(i);
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+            if (changed) {
+                Q_EMIT selectedStyleChanged();
+                if (!m_testSheetMode)
+                    scheduleRender();
+            }
+        }, Qt::QueuedConnection);
+    });
 }
