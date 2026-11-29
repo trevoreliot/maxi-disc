@@ -40,13 +40,15 @@ TestCase {
         const win = createTemporaryObject(mainComp, tc);
         compare(win.currentScreen, Main.MenuScreen);
         compare(win.mainMenu.currentTile, 0);
-        act(win, KeyRouter.MoveRight);
+        act(win, KeyRouter.MoveRight); // tile 2 (Export)
         compare(win.mainMenu.currentTile, 1);
-        act(win, KeyRouter.MoveRight); // tile 3 (MD Visualizer)
+        act(win, KeyRouter.MoveRight); // right edge of 2×2 grid (queue closed): stays
+        compare(win.mainMenu.currentTile, 1);
+        act(win, KeyRouter.MoveDown); // tile 4 (MD Labels)
+        compare(win.mainMenu.currentTile, 3);
+        act(win, KeyRouter.MoveLeft); // tile 3 (MD Visualizer)
         compare(win.mainMenu.currentTile, 2);
-        act(win, KeyRouter.MoveRight); // past the last tile (the queue is closed): stays
-        compare(win.mainMenu.currentTile, 2);
-        act(win, KeyRouter.MoveLeft, 3);
+        act(win, KeyRouter.MoveUp); // back to tile 1 (Music Library)
         compare(win.mainMenu.currentTile, 0);
         act(win, KeyRouter.Back); // Esc on the menu does nothing (never quits)
         compare(win.currentScreen, Main.MenuScreen);

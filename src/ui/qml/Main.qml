@@ -16,7 +16,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: root
 
-    enum Screen { MenuScreen, LibraryScreen, ExportScreen, VisualizerScreen }
+    enum Screen { MenuScreen, LibraryScreen, ExportScreen, VisualizerScreen, LabelsScreen }
 
     property int currentScreen: Main.MenuScreen
     property bool queueOpen: false
@@ -28,6 +28,7 @@ ApplicationWindow {
     readonly property alias mainMenu: menuScreen
     readonly property alias exportView: exportScreen
     readonly property alias visualizerView: visualizerScreen
+    readonly property alias labelsView: labelsScreen
     readonly property alias queuePanel: queueDock
     readonly property alias contextMenu: appContextMenu
     // The menu being asked for comes from the keyboard (`,`): its first item gets the cursor.
@@ -123,6 +124,8 @@ ApplicationWindow {
             // closed the sync plan
         } else if (currentScreen === Main.VisualizerScreen && visualizerScreen.back()) {
             // from a pile back to its list
+        } else if (currentScreen === Main.LabelsScreen && labelsScreen.back()) {
+            // exited test-sheet preview or zoom
         } else if (currentScreen !== Main.MenuScreen) {
             showScreen(Main.MenuScreen);
         }
@@ -227,8 +230,10 @@ ApplicationWindow {
             handled = libraryScreen.handleAction(action);
         else if (currentScreen === Main.ExportScreen)
             handled = exportScreen.handleAction(action);
-        else
+        else if (currentScreen === Main.VisualizerScreen)
             handled = visualizerScreen.handleAction(action);
+        else
+            handled = labelsScreen.handleAction(action);
         if (!handled && action === KeyRouter.MoveRight && queueOpen)
             queueFocused = true;
     }
@@ -243,7 +248,9 @@ ApplicationWindow {
         id: topChrome
         title: root.currentScreen === Main.MenuScreen ? qsTr("Main Menu")
              : root.currentScreen === Main.LibraryScreen ? qsTr("1  Music Library")
-             : root.currentScreen === Main.ExportScreen ? qsTr("2  Export") : qsTr("3  MD Visualizer")
+             : root.currentScreen === Main.ExportScreen ? qsTr("2  Export")
+             : root.currentScreen === Main.VisualizerScreen ? qsTr("3  MD Visualizer")
+             : qsTr("4  MD Labels")
         showBack: root.currentScreen !== Main.MenuScreen
         queueOpen: root.queueOpen
         searchEnabled: root.hasLibrary
@@ -502,7 +509,7 @@ ApplicationWindow {
                 active: screens.screenActive && root.currentScreen === Main.MenuScreen
                 onTileActivated: (index) => {
                     root.paneClicked(false);
-                    root.showScreen([Main.LibraryScreen, Main.ExportScreen, Main.VisualizerScreen][index]);
+                    root.showScreen([Main.LibraryScreen, Main.ExportScreen, Main.VisualizerScreen, Main.LabelsScreen][index]);
                 }
             }
 
@@ -531,6 +538,12 @@ ApplicationWindow {
                 onAddFolderRequested: folderDialog.open()
                 onInteracted: root.paneClicked(false)
             }
+
+            LabelsView {
+                id: labelsScreen
+                active: screens.screenActive && root.currentScreen === Main.LabelsScreen
+                onInteracted: root.paneClicked(false)
+            }
         }
 
         QueuePanel {
@@ -554,6 +567,13 @@ ApplicationWindow {
 
     Connections {
         target: SendToDevice
+        function onNotice(text: string, isError: bool) {
+            toast.show(text, isError);
+        }
+    }
+
+    Connections {
+        target: Labels
         function onNotice(text: string, isError: bool) {
             toast.show(text, isError);
         }

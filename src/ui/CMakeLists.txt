@@ -91,11 +91,14 @@ qt_add_qml_module(mmm_ui
         qml/MdDeck.qml
         qml/MdPlayer.qml
         qml/MdSideLcd.qml
+        qml/LabelsView.qml
     SOURCES
         appbridge.h appbridge.cpp
         library.h library.cpp
         librarymodels.h librarymodels.cpp
         coverimageprovider.h coverimageprovider.cpp
+        labelpreviewprovider.h labelpreviewprovider.cpp
+        labels.h labels.cpp
         playback.h playback.cpp
         spectrummeter.h spectrummeter.cpp
         spinecolors.h spinecolors.cpp

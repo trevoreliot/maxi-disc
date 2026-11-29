@@ -263,16 +263,16 @@ Print-ready MiniDisc disc, spine, and slipcase sticker sheets (5 labels per albu
   cover geometry, packing, contrast/style, folder scan, fake `lp`/`lpstat`, and PDF/image rendering.
   User test: generate a test sheet with `mmm-labels`, print it with `--print` (and `--gray` if desired),
   and verify the 100 mm calibration ruler measures true on the real printer.
-- [ ] **L2 `4  MD Labels` screen (picker, PDF preview & print)** — Done when: `MainMenuView` lays out
+- [x] **L2 `4  MD Labels` screen (picker, PDF preview & print)** — Done when: `MainMenuView` lays out
   4 tiles in a 2×2 grid (`4  MD Labels`); `LabelsView.qml` (`Main.LabelsScreen`) has a left column with
-  a Library (`BrowsePane`, default) / Folder Picker (`FolderDialog` + artist/album tree) source switcher
-  and the batch slot list (`N / 8` Letter or `N / 9` A4, art-resolution and text-fit warnings, remove /
-  reorder / clear), and a right column with a multi-page PDF sheet preview (`image://labelpreview/`,
-  Page 1 / Page 2, fit/zoom, cut/bleed guides toggle) above a print bar (paper size, CUPS printer
-  dropdown, grayscale proof toggle, copies, Test sheet, Save PDF, Print via shell `lp`, dry-run `lp`
-  command preview); `KeyRouter` navigation + QML tests + screenshots. User test: pick albums from both
-  the library and a chosen folder, preview both pages (with and without guides), and print a grayscale
-  proof on plain paper.
+  a Library (expandable Artist → Album tree, default) / Folder Picker (`FolderDialog` + artist/album
+  tree) source switcher and the batch slot list (`N / 8` Letter or `N / 9` A4, art-resolution and
+  text-fit warnings, remove / reorder / clear), and a right column with a multi-page PDF sheet preview
+  (`image://labelpreview/`, Page 1 / Page 2, fit/zoom, cut/bleed guides toggle) above a print bar (paper
+  size, CUPS printer dropdown, grayscale proof toggle, copies, Test sheet, Save PDF, Print via shell
+  `lp`, dry-run `lp` command preview); `KeyRouter` navigation + QML tests + screenshots. User test: pick
+  albums from both the library and a chosen folder, preview both pages (with and without guides), and
+  print a grayscale proof on plain paper.
 - [ ] **L3 Cross-screen label shortcuts & per-album styling** — Done when: right-click "Add to MD Labels"
   works across `1 Music Library`, `3 MD Visualizer`, and `2 Export` (and from `MiniDiscPane` for the
   recorded/current disc) with a `Toast` confirmation; `LabelsView` offers inline per-album styling & crop

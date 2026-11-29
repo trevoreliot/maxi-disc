@@ -13,6 +13,8 @@
 #include "devices.h"
 #include "desktop.h"
 #include "discord.h"
+#include "labelpreviewprovider.h"
+#include "labels.h"
 #include "listenbrainz.h"
 #include "library.h"
 #include "minidisc.h"
@@ -85,12 +87,18 @@ int main(int argc, char *argv[])
     MiniDisc miniDisc({.backend = {}, .monitor = !parser.isSet(noDevicesOpt)});
     SendToDevice sendToDevice(nullptr);
     SpineColors spineColors(mmm::AppPaths::coverCacheDir(), nullptr); // V1: the MD pile's case colours
+    Labels labels({.databasePath = databasePath,
+                   .workDir = {},
+                   .printerPrograms = {},
+                   .persistSettings = true,
+                   .discoverPrintersOnStart = !parser.isSet(quitAfterLoad)});
     QObject::connect(&playback, &Playback::quitRequested, &app, &QCoreApplication::quit);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("cover"), new CoverImageProvider(mmm::AppPaths::coverCacheDir()));
     engine.addImageProvider(QStringLiteral("coverround"), // Q4: the transport bar's disc
                             new CoverImageProvider(mmm::AppPaths::coverCacheDir(), CoverImageProvider::Shape::Round));
+    engine.addImageProvider(QStringLiteral("labelpreview"), new LabelPreviewProvider(labels.previewStore()));
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

@@ -39,11 +39,12 @@ Done-when gate for every milestone: debug preset builds with **zero warnings**
   - `Playback` (QML singleton): wraps core `PlaybackController` + owns `MprisService`; persists
     volume/repeat/ReplayGain in QSettings. Construct before the engine, like `Library`.
   - Shell (`Main.qml`): `TopChrome` header, a `StackLayout` of screens (`MainMenuView`, `LibraryView`,
-    `ExportView`, `VisualizerView`), `QueuePanel` docked right, `TransportBar` footer (`Main.minimumWidth` 960).
+    `ExportView`, `VisualizerView`, `LabelsView`), `QueuePanel` docked right, `TransportBar` footer (`Main.minimumWidth` 960).
     Screens stay alive, so their state (browse selection, open album) survives switching.
   - Singletons & providers constructed before the QML engine (`main.cpp`, `tst_qml`'s `Setup`): `Library`,
     `Playback`, `Devices`, `Sync`, `MiniDisc`, `OnDevice`, `ListenBrainz`, `Discord`, `SendToDevice`,
-    `SpineColors`; image providers `"cover"` and `"coverround"` (`CoverImageProvider`).
+    `SpineColors`, `Labels`; image providers `"cover"`, `"coverround"` (`CoverImageProvider`), and
+    `"labelpreview"` (`LabelPreviewProvider`).
   - Keyboard: `KeyRouter` (C++, `keyrouter.cpp`) is the **one** place keys are bound; it filters the
     window's key events into actions. `Main.handleAction()` handles global ones and forwards movement
     to the queue (if `queueFocused`) or the current screen's `handleAction()`, which tracks its own

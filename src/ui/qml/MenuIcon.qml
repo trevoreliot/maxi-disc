@@ -7,6 +7,7 @@ import QtQuick.Shapes
 //   "library":    vinyl record, MiniDisc, stacked cases
 //   "export":     folder → arrow → MiniDisc, plus USB and CD
 //   "visualizer": a pile of MiniDisc cases (one slid out) and a cartridge
+//   "labels":     sticker sheet with chamfered disc label, slipcase insert, spines, and ruler
 Item {
     id: root
 
@@ -178,6 +179,54 @@ Item {
             strokeWidth: 2
             capStyle: ShapePath.RoundCap
             PathSvg { path: "M33 73.5 H76" }
+        }
+
+        // ---- labels: sticker sheet with chamfered disc label, front insert, spines, ruler ----
+        ShapePath { // sheet outline
+            fillColor: root.kind === "labels" ? Theme.surfaceElevated : "transparent"
+            strokeColor: root.kind === "labels" ? root.ink : "transparent"
+            strokeWidth: 1.5
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: "M20 5 H100 V95 H20 Z" }
+        }
+        ShapePath { // chamfered disc label (top-left)
+            fillColor: root.kind === "labels" ? Theme.surfaceInset : "transparent"
+            strokeColor: root.kind === "labels" ? root.accent : "transparent"
+            strokeWidth: 1.5
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: "M32 14 H52 V48 H48 L45 51 H28 V18 Z" }
+        }
+        ShapePath { // disc label cover motif
+            fillColor: root.kind === "labels" ? root.accent : "transparent"
+            strokeColor: "transparent"
+            PathSvg { path: root.circle(40, 32, 6) }
+        }
+        ShapePath { // slipcase label (top-right)
+            fillColor: root.kind === "labels" ? Theme.surfaceInset : "transparent"
+            strokeColor: root.kind === "labels" ? root.ink : "transparent"
+            strokeWidth: 1.5
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: "M60 14 H92 V42 H60 Z" }
+        }
+        ShapePath { // tracklist lines on slipcase back
+            fillColor: "transparent"
+            strokeColor: root.kind === "labels" ? root.ink : "transparent"
+            strokeWidth: 1.5
+            capStyle: ShapePath.RoundCap
+            PathSvg { path: "M65 21 H87 M65 27 H83 M65 33 H85" }
+        }
+        ShapePath { // spine strips
+            fillColor: root.kind === "labels" ? Theme.surfaceInset : "transparent"
+            strokeColor: root.kind === "labels" ? root.accent : "transparent"
+            strokeWidth: 1.2
+            PathSvg { path: "M28 59 H92 V65 H28 Z M28 70 H92 V76 H28 Z" }
+        }
+        ShapePath { // 100 mm calibration ruler + ticks at bottom of sheet
+            fillColor: "transparent"
+            strokeColor: root.kind === "labels" ? root.ink : "transparent"
+            strokeWidth: 1.5
+            capStyle: ShapePath.FlatCap
+            PathSvg { path: "M28 86 H84 M28 83 V89 M42 84 V88 M56 83 V89 M70 84 V88 M84 83 V89" }
         }
     }
 }

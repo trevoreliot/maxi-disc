@@ -7,6 +7,8 @@
 #include "coverimageprovider.h"
 #include "devices.h"
 #include "fakenetmd.h"
+#include "labelpreviewprovider.h"
+#include "labels.h"
 #include "minidisc.h"
 #include "sendtodevice.h"
 #include "spinecolors.h"
@@ -72,6 +74,24 @@ public:
 
 private:
     mmm::test::FakeDiscord *m_discord;
+};
+
+// The fake CUPS `lp` invocations recorded during QML tests (never touches a real printer).
+class FakeLabelPrinterControl : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit FakeLabelPrinterControl(QString logPath) : m_logPath(std::move(logPath)) {}
+    Q_INVOKABLE QString logText() const
+    {
+        QFile f(m_logPath);
+        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    }
+    Q_INVOKABLE void clear() { QFile::remove(m_logPath); }
+
+private:
+    QString m_logPath;
 };
 
 // A stand-in ListenBrainz for the dialog tests (M14): the token "GOOD" is alice's, any other is
@@ -147,6 +167,46 @@ public Q_SLOTS:
         m_send = std::make_unique<SendToDevice>(nullptr);
         // The MD Visualizer's case colours (V1), from the same cover cache as the provider.
         m_spineColors = std::make_unique<SpineColors>(m_dir.filePath(QStringLiteral("covers")), nullptr);
+
+        // MD Labels (L2): fake `lp` / `lpstat` scripts in temp dir (never touches real CUPS).
+        QDir(m_dir.path()).mkpath(QStringLiteral("labels-bin"));
+        const QString lpLog = m_dir.filePath(QStringLiteral("labels-bin/lp-calls.log"));
+        const QString fakeLp = m_dir.filePath(QStringLiteral("labels-bin/fake-lp"));
+        const QString fakeLpstat = m_dir.filePath(QStringLiteral("labels-bin/fake-lpstat"));
+        auto writeScript = [](const QString &path, const QByteArray &body) {
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly))
+                qFatal("could not write fake script");
+            f.write(body);
+            f.close();
+            f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+                             | QFileDevice::ReadGroup | QFileDevice::ExeGroup
+                             | QFileDevice::ReadOther | QFileDevice::ExeOther);
+        };
+        writeScript(fakeLpstat,
+                    "#!/bin/sh\n"
+                    "if [ \"$1\" = \"-a\" ]; then\n"
+                    "  echo 'Canon_G600 accepting requests since always'\n"
+                    "  echo 'Proof_Laser accepting requests since always'\n"
+                    "elif [ \"$1\" = \"-d\" ]; then\n"
+                    "  echo 'system default destination: Canon_G600'\n"
+                    "fi\n");
+        writeScript(fakeLp,
+                    "#!/bin/sh\n"
+                    "printf '%s\\n' \"$@\" > \"$MMM_QML_LP_LOG\"\n"
+                    "echo 'request id is Canon_G600-99 (1 file(s))'\n");
+        m_fakeLabelPrinter = std::make_unique<FakeLabelPrinterControl>(lpLog);
+        mmm::LabelPrinterPrograms lpProgs;
+        lpProgs.lp = fakeLp;
+        lpProgs.lpstat = fakeLpstat;
+        lpProgs.extraEnv.insert(QStringLiteral("MMM_QML_LP_LOG"), lpLog);
+        m_labels = std::make_unique<Labels>(Labels::Options{
+            .databasePath = db,
+            .workDir = m_dir.filePath(QStringLiteral("labels-out")),
+            .printerPrograms = lpProgs,
+            .persistSettings = false,
+            .discoverPrintersOnStart = true,
+        });
     }
 
     void qmlEngineAvailable(QQmlEngine *engine)
@@ -154,16 +214,20 @@ public Q_SLOTS:
         engine->addImageProvider(QStringLiteral("cover"), new CoverImageProvider(m_dir.filePath(QStringLiteral("covers"))));
         engine->addImageProvider(QStringLiteral("coverround"), new CoverImageProvider(m_dir.filePath(QStringLiteral("covers")),
                                                                                       CoverImageProvider::Shape::Round));
+        engine->addImageProvider(QStringLiteral("labelpreview"), new LabelPreviewProvider(m_labels->previewStore()));
         engine->rootContext()->setContextProperty(QStringLiteral("screenshotDir"),
                                                   qEnvironmentVariable("MMM_SCREENSHOT_DIR"));
         engine->rootContext()->setContextProperty(QStringLiteral("fixtureDir"), m_dir.path());
         engine->rootContext()->setContextProperty(QStringLiteral("fakeRecorder"), &m_recorderControl);
         engine->rootContext()->setContextProperty(QStringLiteral("openedUrls"), &m_openedUrls);
         engine->rootContext()->setContextProperty(QStringLiteral("fakeDiscord"), m_fakeDiscordControl.get());
+        engine->rootContext()->setContextProperty(QStringLiteral("fakeLabelPrinter"), m_fakeLabelPrinter.get());
     }
 
     void cleanupTestCase()
     {
+        m_labels.reset();
+        m_fakeLabelPrinter.reset();
         m_spineColors.reset();
         m_send.reset();
         m_miniDisc.reset();
@@ -199,6 +263,8 @@ private:
     std::unique_ptr<MiniDisc> m_miniDisc;
     std::unique_ptr<SendToDevice> m_send;
     std::unique_ptr<SpineColors> m_spineColors;
+    std::unique_ptr<FakeLabelPrinterControl> m_fakeLabelPrinter;
+    std::unique_ptr<Labels> m_labels;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(mmm_qml, Setup)

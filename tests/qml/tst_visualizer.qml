@@ -97,7 +97,7 @@ TestCase {
         // Alive but hidden from startup: no cases built, no colours asked for, until it's opened.
         wait(300);
         compare(win.visualizerView.pile.count, 0);
-        act(win, KeyRouter.MoveRight, 2);
+        act(win, KeyRouter.MoveDown);
         compare(win.mainMenu.currentTile, 2);
         act(win, KeyRouter.Activate);
         compare(win.currentScreen, Main.VisualizerScreen);
