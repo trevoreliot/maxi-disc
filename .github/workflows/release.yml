@@ -119,6 +119,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR};${PREFIX}" \
             -DMMM_SANITIZE=OFF \
+            -DMMM_WERROR=OFF \
             -DMMM_QML_DEBUG=OFF \
             -DMMM_INSTALL_TOOLS=OFF \
             -DBUILD_TESTING=ON
