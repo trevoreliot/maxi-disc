@@ -200,12 +200,14 @@ TestCase {
 
         const search = findChild(win, "searchField"); // lives in the header, not contentItem
         verify(search !== null);
-        search.text = "abbey";
+        search.text = "radio";
         verify(win.searching);
-        tryCompare(win.libraryView.searchResults, "count", 2); // Abbey Road's two tracks
+        tryCompare(win.libraryView.browse.currentList, "count", 1); // Radiohead
+        tryCompare(win.libraryView.grid, "count", 2); // OK Computer + Kid A
         shot(win.contentItem, "library-search");
         search.text = "";
         verify(!win.searching);
+        tryCompare(win.libraryView.grid, "count", 5);
 
         const grid = win.libraryView.grid;
         win.libraryView.openAlbum(albumIdOf(grid, "OK Computer"), "OK Computer", "Radiohead", 1997,

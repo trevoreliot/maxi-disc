@@ -18,6 +18,7 @@ Item {
 
     enum Level { List, Pile }
 
+    property string searchText
     property bool active: false // this screen has keyboard focus
     property int level: VisualizerView.List
     // The pile's filter (0 = any), and the crumb back to the list.
@@ -374,9 +375,11 @@ Item {
         id: pileAlbums
         artistId: root.artistId
         genreId: root.genreId
+        filterText: root.hasListLevel ? "" : root.searchText
     }
     PlaylistListModel {
         id: pilePlaylists
+        filterText: root.searchText
     }
 
     EmptyLibrary {
@@ -403,6 +406,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: root.level === VisualizerView.List
                 Layout.preferredHeight: root.level === VisualizerView.List ? -1 : headerHeight
+                filterText: root.searchText
                 autoSelect: false
                 listsShown: root.level === VisualizerView.List
                 showPlaylistTools: false

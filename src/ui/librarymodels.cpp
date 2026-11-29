@@ -17,6 +17,17 @@ LibraryListModel::LibraryListModel(QObject *parent)
     reload(); // queued: QML sets the filter properties before it runs
 }
 
+void LibraryListModel::setFilterText(const QString &text)
+{
+    if (m_filterText == text)
+        return;
+    const QString prevTrimmed = m_filterText.trimmed();
+    m_filterText = text;
+    Q_EMIT filterTextChanged();
+    if (m_filterText.trimmed() != prevTrimmed)
+        reload();
+}
+
 void LibraryListModel::reload()
 {
     if (m_reloadQueued)
@@ -85,7 +96,23 @@ QHash<int, QByteArray> ArtistListModel::roleNames() const
 
 void ArtistListModel::startLoad()
 {
-    fetchInto(&m_rows, [](const mmm::LibraryQuery &q) { return q.albumArtists(); });
+    const QString needle = trimmedFilter();
+    fetchInto(&m_rows, [needle](const mmm::LibraryQuery &q) {
+        auto rows = q.albumArtists();
+        if (needle.isEmpty())
+            return rows;
+        QSet<qint64> artistsWithMatchingAlbum;
+        for (const auto &a : q.albums(0, 0)) {
+            if (a.title.contains(needle, Qt::CaseInsensitive))
+                artistsWithMatchingAlbum.insert(a.artistId);
+        }
+        QList<mmm::ArtistRow> filtered;
+        for (const auto &r : rows) {
+            if (r.name.contains(needle, Qt::CaseInsensitive) || artistsWithMatchingAlbum.contains(r.id))
+                filtered.append(r);
+        }
+        return filtered;
+    });
 }
 
 // --- GenreListModel ---------------------------------------------------------
@@ -116,7 +143,18 @@ QHash<int, QByteArray> GenreListModel::roleNames() const
 
 void GenreListModel::startLoad()
 {
-    fetchInto(&m_rows, [](const mmm::LibraryQuery &q) { return q.genres(); });
+    const QString needle = trimmedFilter();
+    fetchInto(&m_rows, [needle](const mmm::LibraryQuery &q) {
+        auto rows = q.genres();
+        if (needle.isEmpty())
+            return rows;
+        QList<mmm::GenreRow> filtered;
+        for (const auto &r : rows) {
+            if (r.name.contains(needle, Qt::CaseInsensitive))
+                filtered.append(r);
+        }
+        return filtered;
+    });
 }
 
 // --- PlaylistListModel ------------------------------------------------------
@@ -149,7 +187,18 @@ QHash<int, QByteArray> PlaylistListModel::roleNames() const
 
 void PlaylistListModel::startLoad()
 {
-    fetchInto(&m_rows, [](const mmm::LibraryQuery &q) { return q.playlists(); });
+    const QString needle = trimmedFilter();
+    fetchInto(&m_rows, [needle](const mmm::LibraryQuery &q) {
+        auto rows = q.playlists();
+        if (needle.isEmpty())
+            return rows;
+        QList<mmm::PlaylistRow> filtered;
+        for (const auto &r : rows) {
+            if (r.name.contains(needle, Qt::CaseInsensitive))
+                filtered.append(r);
+        }
+        return filtered;
+    });
 }
 
 // --- AlbumListModel ---------------------------------------------------------
@@ -213,8 +262,18 @@ QHash<int, QByteArray> AlbumListModel::roleNames() const
 
 void AlbumListModel::startLoad()
 {
-    fetchInto(&m_rows, [artist = m_artistId, genre = m_genreId](const mmm::LibraryQuery &q) {
-        return q.albums(artist, genre);
+    const QString needle = trimmedFilter();
+    fetchInto(&m_rows, [artist = m_artistId, genre = m_genreId, needle](const mmm::LibraryQuery &q) {
+        auto rows = q.albums(artist, genre);
+        if (needle.isEmpty())
+            return rows;
+        QList<mmm::AlbumRow> filtered;
+        for (const auto &r : rows) {
+            if (r.title.contains(needle, Qt::CaseInsensitive)
+                || r.artist.contains(needle, Qt::CaseInsensitive))
+                filtered.append(r);
+        }
+        return filtered;
     });
 }
 

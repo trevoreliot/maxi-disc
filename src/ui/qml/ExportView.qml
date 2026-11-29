@@ -24,6 +24,7 @@ Item {
 
     enum Pane { DeviceList, Browse, Selection }
 
+    property string searchText
     property bool active: false // this screen has keyboard focus
     // The device pane while there are devices; the browse list when the last one goes. A
     // device plugged in while the user is browsing here doesn't pull the keys away.
@@ -747,6 +748,7 @@ Item {
                 objectName: "exportBrowse"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                filterText: root.searchText
                 showPlaylistTools: false
                 paneActive: root.active && root.pane === ExportView.Browse
                 contextMenus: true

@@ -20,12 +20,15 @@ class LibraryListModel : public QAbstractListModel
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
     Q_PROPERTY(bool loading READ isLoading NOTIFY loadingChanged FINAL)
+    Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged FINAL)
 
 public:
     explicit LibraryListModel(QObject *parent = nullptr);
 
     int count() const { return rowCount(); }
     bool isLoading() const { return m_loading; }
+    QString filterText() const { return m_filterText; }
+    void setFilterText(const QString &text);
 
     // Schedules a reload (coalesced; runs on the next event-loop pass).
     Q_INVOKABLE void reload();
@@ -35,8 +38,10 @@ public:
 Q_SIGNALS:
     void countChanged();
     void loadingChanged();
+    void filterTextChanged();
 
 protected:
+    QString trimmedFilter() const { return m_filterText.trimmed(); }
     virtual void startLoad() = 0;
 
     // Runs `fetch` on the query pool and swaps the result into `rows`.
@@ -86,6 +91,7 @@ private:
     quint64 m_generation = 0;
     bool m_loading = false;
     bool m_reloadQueued = false;
+    QString m_filterText;
 };
 
 // Album artists. Roles: artistId, name, albumCount.

@@ -185,6 +185,18 @@ and the user has run the "User test". Tick the box, commit, then stop.
   checked. User test: play an album with art and a track without; pause, resume, stop; skip from one
   album to another; on the real display (not just offscreen) the disc reads as a MiniDisc at that
   size; note the CPU %, spinning on vs off.
+- [x] **Q5 Context-aware left-pane search** (user-requested 2026-11-28) — Done when: `/` and `Ctrl+F`
+  focus `TopChrome`'s search field and filter the left-hand browse pane on whichever screen is active
+  (`BrowsePane` in `LibraryView`, `ExportView`, and `VisualizerView` — with Artists mode matching both
+  artist names and album titles — plus `LabelLibraryModel` / `LabelFolderModel` in `LabelsView`), never switching screens away from `Export`, `Visualizer`, or
+  `Labels` (only typing from `Main Menu` opens `1  Music Library`, since the menu has no left pane);
+  the filter stays synced across screens behind the scenes for continuity; in `LibraryView`, the
+  right-hand main pane stays on the normal album grid / album / playlist view instead of swapping to
+  a full-pane track search list; pressing Enter or Esc in the search field focuses the current screen's
+  left-hand pane, and Esc outside the search field clears the filter before backing out to the menu;
+  QML tests cover filtering across screens and continuity. User test: press `/` on Library, Export,
+  Visualizer, and MD Labels; confirm each filters its left pane without jumping screens, and confirm
+  the filter carries over cleanly when switching screens.
 
 ### Phase 6b: MD Visualizer (user-requested 2026-11-25; drawing: `docs/ui-draft/md-visualizer.jpeg`, local only)
 Main-menu tile 3: picking music the way you'd pick a MiniDisc from a pile and play it on a portable.

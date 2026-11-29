@@ -36,8 +36,7 @@ Item {
     property int playlistItemCount: 0
 
     readonly property bool hasLibrary: Library.folders.length > 0
-    readonly property int content: searchText !== "" ? LibraryView.Search
-        : albumId !== 0 ? LibraryView.Album
+    readonly property int content: albumId !== 0 ? LibraryView.Album
         : browsePane.mode === BrowsePane.Playlists ? (playlistId !== 0 ? LibraryView.Playlist : LibraryView.Hint)
         : browsePane.mode === BrowsePane.Albums ? LibraryView.Hint
         : LibraryView.Grid
@@ -328,6 +327,7 @@ Item {
             SplitView.preferredWidth: Math.round(root.width * 0.25)
             SplitView.minimumWidth: 190
             SplitView.maximumWidth: 380
+            filterText: root.searchText
             paneActive: root.active && root.focusedPane === LibraryView.Browse
             contextMenus: true
             onSelected: (mode, entry) => root.applySelection(mode, entry)

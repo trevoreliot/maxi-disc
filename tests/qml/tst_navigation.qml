@@ -199,31 +199,61 @@ TestCase {
         const win = createTemporaryObject(mainComp, tc);
         const lib = win.libraryView;
         const search = findChild(win, "searchField");
+
+        // From Main Menu (which has no left pane), typing a search opens Music Library and filters its left pane.
         act(win, KeyRouter.FocusSearch);
         verify(search.activeFocus);
         verify(!win.mainMenu.active); // no pane shows focus while typing
-        search.text = "radio"; // typing on the menu switches to the library
+        search.text = "radio";
         compare(win.currentScreen, Main.LibraryScreen);
-        tryCompare(lib.searchResults, "count", 5);
-        compare(lib.content, LibraryView.Search);
+        tryCompare(lib.browse.currentList, "count", 1, 5000);
+        compare(lib.content, LibraryView.Grid); // right pane stays normal grid (not replaced by track list)
+        tryCompare(lib.grid, "count", 2, 5000);
 
-        act(win, KeyRouter.LeaveTextInput); // Esc in the field: leave it, keep the results
+        act(win, KeyRouter.LeaveTextInput); // Esc in field: focus the filtered left pane
         verify(!search.activeFocus);
+        compare(lib.focusedPane, LibraryView.Browse);
+        verify(lib.browse.paneActive);
+        act(win, KeyRouter.MoveRight); // l moves into the filtered grid
         compare(lib.focusedPane, LibraryView.Content);
-        verify(lib.searchResults.paneActive);
-        act(win, KeyRouter.MoveDown);
-        compare(lib.searchResults.currentIndex, 1);
-        // Clicking a result while typing takes the keyboard out of the search field.
-        act(win, KeyRouter.FocusSearch);
-        verify(search.activeFocus);
-        mouseClick(findChild(lib.searchResults, "resultList").itemAtIndex(2));
-        verify(!search.activeFocus);
-        compare(lib.searchResults.currentIndex, 2);
-        verify(lib.searchResults.paneActive);
-        act(win, KeyRouter.Back); // Esc: clear the search
+        verify(lib.grid.paneActive);
+
+        act(win, KeyRouter.Back); // Esc: clears search, restores all artists and albums
         compare(search.text, "");
-        tryCompare(lib, "content", LibraryView.Grid);
+        tryCompare(lib.browse.currentList, "count", 4, 5000);
+        tryCompare(lib.grid, "count", 5, 5000);
         compare(win.currentScreen, Main.LibraryScreen);
+
+        // Searching by album keyword ("abbey") while in Artists mode keeps that album's artist ("The Beatles").
+        search.text = "abbey";
+        tryCompare(lib.browse.currentList, "count", 1, 5000);
+        compare(lib.browse.currentList.model.get(0).name, "The Beatles");
+        tryCompare(lib.grid, "count", 1, 5000);
+        search.text = "";
+        tryCompare(lib.browse.currentList, "count", 4, 5000);
+
+        // On Export, Visualizer, and MD Labels: searching stays on the active screen and filters its left pane.
+        win.showScreen(Main.ExportScreen);
+        act(win, KeyRouter.FocusSearch);
+        search.text = "radio";
+        compare(win.currentScreen, Main.ExportScreen);
+        tryCompare(win.exportView.browse.currentList, "count", 1, 5000);
+        act(win, KeyRouter.LeaveTextInput);
+        compare(win.exportView.focusedPane, ExportView.Browse);
+
+        // Continuity: switching to Visualizer or MD Labels or Library keeps the filter applied behind the scenes.
+        win.showScreen(Main.VisualizerScreen);
+        tryCompare(win.visualizerView.browse.currentList, "count", 1, 5000);
+        compare(win.currentScreen, Main.VisualizerScreen);
+
+        win.showScreen(Main.LabelsScreen);
+        // Radiohead + its 2 auto-expanded albums (OK Computer, Kid A) = 3 rows.
+        tryCompare(Labels.libraryModel, "count", 3, 5000);
+        compare(win.currentScreen, Main.LabelsScreen);
+        act(win, KeyRouter.Back); // Esc clears search while staying on MD Labels
+        compare(search.text, "");
+        compare(win.currentScreen, Main.LabelsScreen);
+        tryCompare(lib.browse.currentList, "count", 4, 5000);
     }
 
     // Artwork finder (M7): A opens it for every album without art, a for the current album.

@@ -22,11 +22,17 @@ Item {
     enum Pane { Source, Batch, Preview }
     enum SourceTab { LibrarySource, FolderSource }
 
+    property string searchText
     property bool active: false
     property int focusedPane: LabelsView.Source
     property int leftPane: LabelsView.Source
     property int sourceTab: LabelsView.LibrarySource
     property bool zoomFull: false
+
+    onSearchTextChanged: {
+        Labels.libraryModel.filterText = searchText;
+        Labels.folderModel.filterText = searchText;
+    }
 
     readonly property int pane: focusedPane === LabelsView.Batch && Labels.batch.count === 0
                                 ? LabelsView.Source : focusedPane

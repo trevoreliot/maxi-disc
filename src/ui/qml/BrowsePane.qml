@@ -17,6 +17,7 @@ Pane {
     enum Mode { Artists, Genres, Albums, Playlists }
 
     property int mode: BrowsePane.Artists
+    property string filterText
     property bool paneActive: false
     property bool showPlaylistTools: true
     // Library / Export: the selection follows the cursor (after a short pause) and a new mode
@@ -29,8 +30,9 @@ Pane {
     // (From sizes, not positions: those depend on the pane's height, which this sets.)
     readonly property real headerHeight: modeBox.implicitHeight + 2 * Theme.spaceSM + 1
 
+    readonly property bool filtered: filterText.trim() !== ""
     readonly property ListView currentList: [artistList, genreList, albumList, playlistList][mode]
-    readonly property bool hasAllRow: mode === BrowsePane.Artists || mode === BrowsePane.Genres
+    readonly property bool hasAllRow: !filtered && (mode === BrowsePane.Artists || mode === BrowsePane.Genres)
     // The cursor is on the first row ("All", if there is one): "up" would leave the list.
     readonly property bool atTop: currentList.count === 0 || currentList.currentIndex <= (hasAllRow ? -1 : 0)
 
@@ -159,6 +161,32 @@ Pane {
         commit();
     }
 
+    function syncCursorAfterLoad(list: ListView, supportsAll: bool) {
+        if (root.filtered) {
+            list.currentIndex = list.count > 0 ? 0 : -1;
+            if (list.count > 0)
+                list.positionViewAtBeginning();
+        } else if (supportsAll) {
+            if (list.currentIndex >= list.count)
+                list.currentIndex = -1;
+        } else if (list.currentIndex >= list.count) {
+            list.currentIndex = list.count > 0 ? 0 : -1;
+        }
+        if (root.autoSelect && list === root.currentList && (root.filtered || supportsAll))
+            commit();
+    }
+
+    onFilteredChanged: {
+        if (!filtered) {
+            if (mode === BrowsePane.Artists)
+                artistList.currentIndex = -1;
+            else if (mode === BrowsePane.Genres)
+                genreList.currentIndex = -1;
+            if (autoSelect)
+                commit();
+        }
+    }
+
     padding: 0
     background: Rectangle {
         color: Theme.surface
@@ -166,15 +194,47 @@ Pane {
 
     ArtistListModel {
         id: artistModel
+        filterText: root.filterText
+        onLoadingChanged: if (!loading) root.syncCursorAfterLoad(artistList, true)
     }
     GenreListModel {
         id: genreModel
+        filterText: root.filterText
+        onLoadingChanged: if (!loading) root.syncCursorAfterLoad(genreList, true)
     }
     AlbumListModel {
         id: albumModel
+        filterText: root.filterText
+        onLoadingChanged: if (!loading) root.syncCursorAfterLoad(albumList, false)
     }
     PlaylistListModel {
         id: playlistModel
+        filterText: root.filterText
+        onLoadingChanged: if (!loading) root.syncCursorAfterLoad(playlistList, false)
+    }
+
+    Component {
+        id: allArtistsHeader
+        NavRow {
+            width: artistList.width
+            text: qsTr("All artists")
+            font.bold: true
+            current: artistList.currentIndex === -1
+            paneActive: root.paneActive
+            onClicked: root.clickRow(artistList, -1)
+        }
+    }
+
+    Component {
+        id: allGenresHeader
+        NavRow {
+            width: genreList.width
+            text: qsTr("All genres")
+            font.bold: true
+            current: genreList.currentIndex === -1
+            paneActive: root.paneActive
+            onClicked: root.clickRow(genreList, -1)
+        }
     }
 
     Timer {
@@ -262,13 +322,16 @@ Pane {
                 model: artistModel
                 ScrollBar.vertical: ScrollBar {}
 
-                header: NavRow {
-                    width: artistList.width
-                    text: qsTr("All artists")
-                    font.bold: true
-                    current: artistList.currentIndex === -1
-                    paneActive: root.paneActive
-                    onClicked: root.clickRow(artistList, -1)
+                header: root.filtered ? null : allArtistsHeader
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: root.filtered && !artistModel.loading && artistList.count === 0
+                    width: parent.width - 24
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No artists match “%1”.").arg(root.filterText.trim())
+                    color: Theme.textMuted
                 }
 
                 delegate: NavRow {
@@ -315,13 +378,16 @@ Pane {
                 model: genreModel
                 ScrollBar.vertical: ScrollBar {}
 
-                header: NavRow {
-                    width: genreList.width
-                    text: qsTr("All genres")
-                    font.bold: true
-                    current: genreList.currentIndex === -1
-                    paneActive: root.paneActive
-                    onClicked: root.clickRow(genreList, -1)
+                header: root.filtered ? null : allGenresHeader
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: root.filtered && !genreModel.loading && genreList.count === 0
+                    width: parent.width - 24
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No genres match “%1”.").arg(root.filterText.trim())
+                    color: Theme.textMuted
                 }
 
                 delegate: NavRow {
@@ -367,6 +433,16 @@ Pane {
                 currentIndex: -1
                 model: albumModel
                 ScrollBar.vertical: ScrollBar {}
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: root.filtered && !albumModel.loading && albumList.count === 0
+                    width: parent.width - 24
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No albums match “%1”.").arg(root.filterText.trim())
+                    color: Theme.textMuted
+                }
 
                 delegate: NavRow {
                     id: albumRow
@@ -452,11 +528,13 @@ Pane {
 
                 Label {
                     anchors.centerIn: parent
-                    visible: playlistList.count === 0
+                    visible: playlistList.count === 0 && !playlistModel.loading
                     width: parent.width - 24
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("No playlists yet. Save the queue as one, or import an .m3u file.")
+                    text: root.filtered
+                          ? qsTr("No playlists match “%1”.").arg(root.filterText.trim())
+                          : qsTr("No playlists yet. Save the queue as one, or import an .m3u file.")
                     color: Theme.textMuted
                 }
             }

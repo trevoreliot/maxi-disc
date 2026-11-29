@@ -21,6 +21,9 @@ ApplicationWindow {
     property int currentScreen: Main.MenuScreen
     property bool queueOpen: false
     property bool queueFocused: false
+    // Shared left-pane filter text (debounced from TopChrome's search field) kept in sync across
+    // Library, Export, Visualizer, and MD Labels for continuity.
+    property string activeSearchText
 
     readonly property bool hasLibrary: Library.folders.length > 0
     readonly property bool searching: topChrome.searchText.trim() !== ""
@@ -102,13 +105,17 @@ ApplicationWindow {
             root.contentItem.forceActiveFocus();
     }
 
-    // Takes keyboard focus out of the search field (results stay up).
+    // Takes keyboard focus out of the search field (filter stays active on the current screen's left pane).
     function leaveSearchField() {
         root.contentItem.forceActiveFocus();
-        if (searching) {
-            showScreen(Main.LibraryScreen);
-            libraryScreen.focusedPane = LibraryView.Content;
-        }
+        if (currentScreen === Main.LibraryScreen)
+            libraryScreen.focusedPane = LibraryView.Browse;
+        else if (currentScreen === Main.ExportScreen)
+            exportScreen.focusedPane = ExportView.Browse;
+        else if (currentScreen === Main.VisualizerScreen)
+            visualizerScreen.caseFocused = false;
+        else if (currentScreen === Main.LabelsScreen)
+            labelsScreen.focusedPane = LabelsView.Source;
     }
 
     // Esc, innermost first. Never quits.
@@ -116,16 +123,16 @@ ApplicationWindow {
         if (queueOpen && queueFocused) {
             queueOpen = false;
             queueFocused = false;
-        } else if (currentScreen === Main.LibraryScreen && searching) {
-            topChrome.clearSearch();
         } else if (currentScreen === Main.LibraryScreen && libraryScreen.back()) {
-            // handled inside the library
+            // handled inside the library (e.g. album → grid)
         } else if (currentScreen === Main.ExportScreen && exportScreen.back()) {
             // closed the sync plan
         } else if (currentScreen === Main.VisualizerScreen && visualizerScreen.back()) {
-            // from a pile back to its list
+            // put case back or pile → list
         } else if (currentScreen === Main.LabelsScreen && labelsScreen.back()) {
             // exited test-sheet preview or zoom
+        } else if (searching) {
+            topChrome.clearSearch();
         } else if (currentScreen !== Main.MenuScreen) {
             showScreen(Main.MenuScreen);
         }
@@ -171,7 +178,7 @@ ApplicationWindow {
 
         switch (action) {
         case KeyRouter.FocusSearch:
-            if (hasLibrary)
+            if (hasLibrary || currentScreen === Main.LabelsScreen)
                 topChrome.focusSearch();
             return;
         case KeyRouter.LeaveTextInput:
@@ -253,25 +260,27 @@ ApplicationWindow {
              : qsTr("4  MD Labels")
         showBack: root.currentScreen !== Main.MenuScreen
         queueOpen: root.queueOpen
-        searchEnabled: root.hasLibrary
+        searchEnabled: root.hasLibrary || root.currentScreen === Main.LabelsScreen
         onBackRequested: root.showScreen(Main.MenuScreen)
         onQueueToggled: root.toggleQueue()
         onAddFolderRequested: folderDialog.open()
         onListenBrainzRequested: listenBrainz.open()
         onDiscordRequested: discord.open()
         onSearchAccepted: {
+            searchDebounce.stop();
+            root.activeSearchText = searchText.trim();
             root.leaveSearchField();
-            libraryScreen.searchResults.moveSelection(0);
         }
-        // Typing a search from another screen shows the library (where results appear).
+        // Typing a search filters the left pane of the current screen (and keeps the other screens
+        // filtered behind the scenes). Only the Main Menu (which has no left pane) switches to Library.
         onSearchTextChanged: {
             if (searchText.trim() === "") {
                 searchDebounce.stop();
-                libraryScreen.searchText = ""; // clearing is instant
+                root.activeSearchText = ""; // clearing is instant
             } else {
                 searchDebounce.restart();
             }
-            if (searchText.trim() !== "" && root.currentScreen !== Main.LibraryScreen)
+            if (searchText.trim() !== "" && root.currentScreen === Main.MenuScreen)
                 root.showScreen(Main.LibraryScreen);
         }
     }
@@ -343,7 +352,7 @@ ApplicationWindow {
     Timer {
         id: searchDebounce
         interval: 150
-        onTriggered: libraryScreen.searchText = topChrome.searchText.trim()
+        onTriggered: root.activeSearchText = topChrome.searchText.trim()
     }
 
     TagEditorDialog {
@@ -515,6 +524,7 @@ ApplicationWindow {
 
             LibraryView {
                 id: libraryScreen
+                searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.LibraryScreen
                 onAddFolderRequested: folderDialog.open()
                 onInteracted: root.paneClicked(false)
@@ -525,6 +535,7 @@ ApplicationWindow {
 
             ExportView {
                 id: exportScreen
+                searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.ExportScreen
                 onInteracted: root.paneClicked(false)
                 onEditProfileRequested: id => profileDialog.edit(id)
@@ -534,6 +545,7 @@ ApplicationWindow {
 
             VisualizerView {
                 id: visualizerScreen
+                searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.VisualizerScreen
                 onAddFolderRequested: folderDialog.open()
                 onInteracted: root.paneClicked(false)
@@ -541,6 +553,7 @@ ApplicationWindow {
 
             LabelsView {
                 id: labelsScreen
+                searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.LabelsScreen
                 onInteracted: root.paneClicked(false)
             }
