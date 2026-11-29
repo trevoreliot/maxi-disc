@@ -64,7 +64,10 @@ foreach(t tst_httpfetcher tst_musicbrainzclient tst_coverartarchiveclient tst_ar
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-# --- Devices + profiles (M8). UDisks2 tests run against a fake service on a private bus. ---
+# --- Devices + profiles (M8). UDisks2 & MPRIS tests run on a private session bus. ---
+find_program(DBUS_RUN_SESSION dbus-run-session)
+set(MMM_DEVICE_TESTS tst_deviceprofile tst_pathlayout)
+set(MMM_DEVICE_TEST_TARGETS tst_deviceprofile tst_pathlayout tst_udisksmonitor tst_devicemanager)
 foreach(t tst_deviceprofile tst_pathlayout)
     qt_add_executable(${t} core/${t}.cpp)
     target_link_libraries(${t} PRIVATE mmm_core Qt6::Test mmm_build_flags)
@@ -75,11 +78,11 @@ foreach(t tst_udisksmonitor tst_devicemanager)
     target_link_libraries(${t} PRIVATE mmm_core Qt6::DBus Qt6::Test mmm_build_flags)
     if(DBUS_RUN_SESSION)
         add_test(NAME ${t} COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:${t}>)
+        list(APPEND MMM_DEVICE_TESTS ${t})
     else()
         message(WARNING "dbus-run-session not found: ${t} will not run")
     endif()
 endforeach()
-set(MMM_DEVICE_TESTS tst_deviceprofile tst_pathlayout tst_udisksmonitor tst_devicemanager)
 
 # --- USB sync (M9): a temp dir stands in for the mounted device. ---
 qt_add_executable(tst_syncplanner core/tst_syncplanner.cpp)
@@ -152,7 +155,6 @@ set(MMM_LABEL_TESTS tst_labellayout tst_labelfolderscanner tst_labelprinter tst_
 set(MMM_ARTWORK_TESTS tst_artworksaver tst_artworkmatch tst_httpfetcher tst_musicbrainzclient tst_coverartarchiveclient tst_artworkfinder)
 
 # MPRIS needs a session bus: run it on a private one so tests never touch the desktop's.
-find_program(DBUS_RUN_SESSION dbus-run-session)
 qt_add_executable(tst_mpris core/tst_mpris.cpp core/testmedia.h core/testmedia.cpp)
 target_link_libraries(tst_mpris PRIVATE mmm_core PkgConfig::GST Qt6::Test mmm_build_flags)
 mmm_add_sanitizer_defaults(tst_mpris)
@@ -179,7 +181,7 @@ target_compile_definitions(tst_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
 
-foreach(t tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TESTS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS} ${MMM_LABEL_TESTS})
+foreach(t tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TEST_TARGETS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS} ${MMM_LABEL_TESTS})
     mmm_add_sanitizer_defaults(${t})
 endforeach()
 
