@@ -105,7 +105,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_WITH_QT6=ON \
             -DBUILD_TRANSLATIONS=OFF \
-            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
             -DCMAKE_INSTALL_PREFIX="${PREFIX}"
           cmake --build /tmp/deps-src/qtkeychain-build
           cmake --install /tmp/deps-src/qtkeychain-build
@@ -117,7 +117,7 @@ jobs:
           PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
           cmake -S . -B build/release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${Qt6_DIR};${PREFIX}" \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR};${PREFIX}" \
             -DMMM_SANITIZE=OFF \
             -DMMM_QML_DEBUG=OFF \
             -DMMM_INSTALL_TOOLS=OFF \
@@ -130,7 +130,7 @@ jobs:
           set -euo pipefail
           PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
           export QT_QPA_PLATFORM=offscreen
-          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${Qt6_DIR}/lib:${LD_LIBRARY_PATH:-}"
+          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${QT_ROOT_DIR}/lib:${LD_LIBRARY_PATH:-}"
           ctest --test-dir build/release --output-on-failure
 
       - name: Download linuxdeploy, linuxdeploy-plugin-qt, and appimagetool
@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
-          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${Qt6_DIR}/lib:${LD_LIBRARY_PATH:-}"
+          export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${QT_ROOT_DIR}/lib:${LD_LIBRARY_PATH:-}"
           mkdir -p dist
           packaging/build-appimage.sh build/release dist "${{ steps.meta.outputs.version }}"
 

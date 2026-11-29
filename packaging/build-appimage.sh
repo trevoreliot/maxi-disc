@@ -23,8 +23,9 @@ VERSION="${3:-0.1.0}"
 LINUXDEPLOY="${LINUXDEPLOY:-linuxdeploy}"
 APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"
 if [[ -z "${QMAKE:-}" ]]; then
-    if [[ -n "${Qt6_DIR:-}" && -x "${Qt6_DIR}/bin/qmake" ]]; then
-        QMAKE="${Qt6_DIR}/bin/qmake"
+    QT_ROOT="${QT_ROOT_DIR:-${Qt6_DIR:-}}"
+    if [[ -n "${QT_ROOT}" && -x "${QT_ROOT}/bin/qmake" ]]; then
+        QMAKE="${QT_ROOT}/bin/qmake"
     else
         QMAKE="$(command -v qmake6 || command -v qmake)"
     fi
