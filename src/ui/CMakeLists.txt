@@ -1,4 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Label PDF/image renderer + bundled SIL OFL fonts (needs Qt6::Gui, not QML, so CLI tools
+# and headless offscreen tests can link it directly).
+add_library(mmm_labelrender STATIC
+    labelfonts.h labelfonts.cpp
+    labelpalette.h labelpalette.cpp
+    labelsheetpainter.h labelsheetpainter.cpp)
+qt_add_resources(mmm_labelrender "mmm_label_fonts"
+    PREFIX "/mmm/fonts"
+    BASE "${CMAKE_SOURCE_DIR}/assets/fonts"
+    FILES
+        "${CMAKE_SOURCE_DIR}/assets/fonts/barlowcondensed/BarlowCondensed-Bold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/barlowcondensed/BarlowCondensed-ExtraBold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/barlowcondensed/BarlowCondensed-Medium.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/barlowcondensed/BarlowCondensed-Regular.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/barlowcondensed/BarlowCondensed-SemiBold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/bebasneue/BebasNeue-Regular.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/crimsontext/CrimsonText-Bold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/crimsontext/CrimsonText-Italic.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/crimsontext/CrimsonText-Regular.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/crimsontext/CrimsonText-SemiBold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/ibmplexsanscondensed/IBMPlexSansCondensed-Bold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/ibmplexsanscondensed/IBMPlexSansCondensed-Italic.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/ibmplexsanscondensed/IBMPlexSansCondensed-Medium.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/ibmplexsanscondensed/IBMPlexSansCondensed-Regular.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/ibmplexsanscondensed/IBMPlexSansCondensed-SemiBold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/spacemono/SpaceMono-Bold.ttf"
+        "${CMAKE_SOURCE_DIR}/assets/fonts/spacemono/SpaceMono-Regular.ttf")
+target_include_directories(mmm_labelrender PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(mmm_labelrender
+    PUBLIC Qt6::Gui mmm_core
+    PRIVATE mmm_build_flags)
+
 qt_add_library(mmm_ui STATIC)
 
 # Q1: the right-click menus' hub (views describe their menu; Main shows it).
@@ -82,6 +114,6 @@ qt_add_qml_module(mmm_ui
         theme.h theme.cpp)
 
 target_link_libraries(mmm_ui
-    PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent mmm_core
+    PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent mmm_core mmm_labelrender
     PRIVATE mmm_build_flags)
 target_include_directories(mmm_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

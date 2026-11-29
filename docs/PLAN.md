@@ -246,6 +246,41 @@ renderer draws 3D-rotated items flat, so the real display is part of every user 
   track 3 from the back; pause, skip and set the volume on the player; eject and pick another;
   start something from the Library and come back. Plan: docs/plans/v3-visualizer-player.md.
 
+### Phase 6c: MD Labels (user-requested 2026-11-28; ported natively from `md-labeler`, decisions/0015)
+Print-ready MiniDisc disc, spine, and slipcase sticker sheets (5 labels per album: 37×54 chamfered disc,
+58.5×3.5 disc spine, 70×50 slipcase front & back, 60×3.5 slipcase spine; 8 albums per 2 US Letter pages,
+9 per 2 A4 pages), rendered natively in C++/Qt with bundled SIL OFL fonts and printed via shell `lp`
+(`-o print-scaling=none -o fit-to-page=false`) so CUPS never rescales the sheet.
+- [x] **L1 Label engine, PDF renderer & `lp` printer** — Done when: bundled SIL OFL fonts (+ `OFL.txt`
+  files) live under `assets/fonts/` (embedded as Qt resources); pure-core `LabelGeometry` (all mm
+  dimensions and chamfered disc path), `LabelLayout` (MaxRects packing with 90° rotation: 8 Letter /
+  9 A4 per 2 pages), `LabelStyle` (WCAG contrast, default palette style, JSON round-trip),
+  `LabelFolderScanner` (scans `<root>/<artist>/<album>` with `TagReader`), and `LabelPrinter` (`lpstat`
+  printer discovery + exact `lp` invocation via `QProcess`); UI-layer `LabelPalette` (`QImage` dominant
+  + edge colours) and `LabelSheetPainter` (renders vector PDF via `QPdfWriter` at exact mm dimensions
+  and 150 dpi `QImage` previews with crop marks, 100 mm calibration ruler, optional guides, and test
+  sheet); `tools/mmm-labels/` CLI can generate a test sheet or album sheet and print via `lp`; unit tests
+  cover geometry, packing, contrast/style, folder scan, fake `lp`/`lpstat`, and PDF/image rendering.
+  User test: generate a test sheet with `mmm-labels`, print it with `--print` (and `--gray` if desired),
+  and verify the 100 mm calibration ruler measures true on the real printer.
+- [ ] **L2 `4  MD Labels` screen (picker, PDF preview & print)** — Done when: `MainMenuView` lays out
+  4 tiles in a 2×2 grid (`4  MD Labels`); `LabelsView.qml` (`Main.LabelsScreen`) has a left column with
+  a Library (`BrowsePane`, default) / Folder Picker (`FolderDialog` + artist/album tree) source switcher
+  and the batch slot list (`N / 8` Letter or `N / 9` A4, art-resolution and text-fit warnings, remove /
+  reorder / clear), and a right column with a multi-page PDF sheet preview (`image://labelpreview/`,
+  Page 1 / Page 2, fit/zoom, cut/bleed guides toggle) above a print bar (paper size, CUPS printer
+  dropdown, grayscale proof toggle, copies, Test sheet, Save PDF, Print via shell `lp`, dry-run `lp`
+  command preview); `KeyRouter` navigation + QML tests + screenshots. User test: pick albums from both
+  the library and a chosen folder, preview both pages (with and without guides), and print a grayscale
+  proof on plain paper.
+- [ ] **L3 Cross-screen label shortcuts & per-album styling** — Done when: right-click "Add to MD Labels"
+  works across `1 Music Library`, `3 MD Visualizer`, and `2 Export` (and from `MiniDiscPane` for the
+  recorded/current disc) with a `Toast` confirmation; `LabelsView` offers inline per-album styling & crop
+  controls (front `fit-left` / `fit-right` / `fill`, disc & front focus, custom `spine_text`, columns,
+  durations, uppercase, fonts, colours, reset to auto-palette) with live preview refresh, plus a quick
+  "Find cover…" link to `ArtworkFinder` for low-res/missing art. User test: send albums from Library and
+  Visualizer to MD Labels, tweak a disc crop and spine text, verify the preview updates, and print.
+
 ### Phase 7: Emacs integration (depends on M5)
 - [ ] **M16 Doom Emacs client** — Done when: an Emacs package (in `contrib/emacs/`, loadable from
   Doom's `packages.el` via `:recipe` with a local path) uses `dbus.el` to show now playing

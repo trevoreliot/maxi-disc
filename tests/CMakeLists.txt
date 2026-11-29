@@ -130,6 +130,25 @@ target_link_libraries(tst_discordpresence PRIVATE mmm_core Qt6::Test mmm_build_f
 add_test(NAME tst_discordpresence COMMAND tst_discordpresence)
 set(MMM_DISCORD_TESTS tst_discordipc tst_discordpresence)
 
+# --- MD Labels (L1): geometry, packing, folder scan, fake lp/lpstat, and PDF/preview rendering ---
+qt_add_executable(tst_labellayout core/tst_labellayout.cpp)
+target_link_libraries(tst_labellayout PRIVATE mmm_core Qt6::Test mmm_build_flags)
+add_test(NAME tst_labellayout COMMAND tst_labellayout)
+
+qt_add_executable(tst_labelfolderscanner core/tst_labelfolderscanner.cpp core/testmedia.h core/testmedia.cpp)
+target_link_libraries(tst_labelfolderscanner PRIVATE mmm_core PkgConfig::GST TagLib::tag Qt6::Test mmm_build_flags)
+add_test(NAME tst_labelfolderscanner COMMAND tst_labelfolderscanner)
+
+qt_add_executable(tst_labelprinter core/tst_labelprinter.cpp)
+target_link_libraries(tst_labelprinter PRIVATE mmm_core Qt6::Test mmm_build_flags)
+add_test(NAME tst_labelprinter COMMAND tst_labelprinter)
+
+qt_add_executable(tst_labelrenderer ui/tst_labelrenderer.cpp)
+target_link_libraries(tst_labelrenderer PRIVATE mmm_labelrender Qt6::Test mmm_build_flags)
+add_test(NAME tst_labelrenderer COMMAND tst_labelrenderer)
+
+set(MMM_LABEL_TESTS tst_labellayout tst_labelfolderscanner tst_labelprinter tst_labelrenderer)
+
 set(MMM_ARTWORK_TESTS tst_artworksaver tst_artworkmatch tst_httpfetcher tst_musicbrainzclient tst_coverartarchiveclient tst_artworkfinder)
 
 # MPRIS needs a session bus: run it on a private one so tests never touch the desktop's.
@@ -160,7 +179,7 @@ target_compile_definitions(tst_qml PRIVATE
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml COMMAND tst_qml)
 
-foreach(t tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TESTS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS})
+foreach(t tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TESTS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS} ${MMM_LABEL_TESTS})
     mmm_add_sanitizer_defaults(${t})
 endforeach()
 
@@ -170,7 +189,7 @@ set(MMM_TEST_HOME "${CMAKE_BINARY_DIR}/test-home")
 add_test(NAME app_smoke COMMAND music-md-manager --quit-after-load --no-scan --no-mpris --no-devices
     --database "${MMM_TEST_HOME}/smoke.db")
 
-set_tests_properties(tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml app_smoke ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TESTS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS} PROPERTIES
+set_tests_properties(tst_appinfo tst_player tst_spectrum tst_tagreader tst_tagwriter tst_database tst_libraryscanner tst_libraryquery tst_playqueue tst_m3u tst_playbackcontroller tst_uimodels tst_qml app_smoke ${MMM_ARTWORK_TESTS} ${MMM_DEVICE_TESTS} ${MMM_SYNC_TESTS} ${MMM_NETMD_TESTS} ${MMM_LISTENBRAINZ_TESTS} ${MMM_DISCORD_TESTS} ${MMM_LABEL_TESTS} PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_DATA_HOME=${MMM_TEST_HOME}/data;XDG_CACHE_HOME=${MMM_TEST_HOME}/cache;XDG_CONFIG_HOME=${MMM_TEST_HOME}/config;MMM_MUSICBRAINZ_URL=http://127.0.0.1:9;MMM_COVERARTARCHIVE_URL=http://127.0.0.1:9;MMM_LISTENBRAINZ_URL=http://127.0.0.1:9/;MMM_DISCORD_IPC_DIR=${MMM_TEST_HOME}/no-discord;MMM_SECRET_BACKEND=pass;PASSWORD_STORE_DIR=${MMM_TEST_HOME}/no-pass-store;GNUPGHOME=${MMM_TEST_HOME}/no-gnupg")
 
 # --- qmllint: any warning fails the test ---

@@ -66,6 +66,11 @@ add_library(mmm_core STATIC
     mduploadplanner.h mduploadplanner.cpp
     gstpcmencoder.h gstpcmencoder.cpp
     atracencoder.h atracencoder.cpp
+    labelgeometry.h labelgeometry.cpp
+    labellayout.h labellayout.cpp
+    labelstyle.h labelstyle.cpp
+    labelfolderscanner.h labelfolderscanner.cpp
+    labelprinter.h labelprinter.cpp
     syncjob.h syncjob.cpp
     mprisservice.h mprisservice.cpp)
 target_include_directories(mmm_core PUBLIC

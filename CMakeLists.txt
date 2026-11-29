@@ -53,6 +53,7 @@ add_subdirectory(src)
 add_subdirectory(tools/mmm-play)
 add_subdirectory(tools/mmm-tags)
 add_subdirectory(tools/mmm-scan)
+add_subdirectory(tools/mmm-labels)
 
 if(BUILD_TESTING)
     enable_testing()

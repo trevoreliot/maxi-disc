@@ -68,6 +68,7 @@ Done-when gate for every milestone: debug preset builds with **zero warnings**
 - `tools/mmm-scan/` — manage library folders and scan them: `mmm-scan --add DIR`, `--scan`,
   `--watch`, `--list`, `--remove DIR`. Uses the app's DB (`AppPaths::defaultDatabasePath()`,
   `~/.local/share/music-md-manager/library.db`) unless `--db FILE`.
+- `tools/mmm-labels/` — MiniDisc label PDF generator & `lp` printer (`testsheet`, `render`, `printers`).
 - `tests/core/` — Qt Test, one `tst_*.cpp` per class, `QTEST_GUILESS_MAIN`.
 - `tests/ui/` — C++ tests that need the UI layer (models, cover provider), plus
   `fixturelibrary.h`: a small DB with real folder + embedded art, shared with the QML tests.
