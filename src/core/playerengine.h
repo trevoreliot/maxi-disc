@@ -135,6 +135,7 @@ private:
     std::atomic<bool> m_sawError{false};   // set by busSync / failed state changes; triggers NULL reset
     Player::PlaybackState m_target = Player::PlaybackState::Stopped;
     Player::PlaybackState m_state = Player::PlaybackState::Stopped;
+    bool m_pipelineNull = true; // true while playbin3 is at GST_STATE_NULL
     bool m_prerolled = false;
     bool m_currentStreamStarted = false;
     qint64 m_pendingSeek = -1;

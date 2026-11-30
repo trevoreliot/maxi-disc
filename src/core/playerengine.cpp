@@ -223,21 +223,28 @@ bool PlayerEngine::changeState(int gstState)
     if (m_options.beforeStateChange)
         m_options.beforeStateChange(gstState); // test hook: may block to simulate a stall
     const auto s = static_cast<GstState>(gstState);
+    if (s != GST_STATE_NULL)
+        m_pipelineNull = false;
     if (gst_element_set_state(m_pipeline, s) == GST_STATE_CHANGE_FAILURE) {
         // The bus normally carries an ERROR with details; that's what we report.
         qCWarning(lcPlayer) << "state change failed:" << gst_element_state_get_name(s);
         return false;
     }
+    if (s == GST_STATE_NULL)
+        m_pipelineNull = true;
     return true;
 }
 
-// Brings the pipeline down to READY, or NULL if an error was posted (or READY failed):
-// GStreamer 1.24 playbin3 can keep a failed urisourcebin across READY→READY if the bus
-// error was dropped before handleMessage() ran.
+// Brings the pipeline down to READY, or leaves/brings it to NULL if an error was posted
+// (or READY failed): GStreamer 1.24 playbin3 can keep a failed urisourcebin across
+// NULL→READY→PLAYING if READY is entered before the new "uri" is set.
 void PlayerEngine::stopPipeline()
 {
-    const bool ok = changeState(GST_STATE_READY);
-    if (!ok || m_sawError.exchange(false)) {
+    if (m_pipelineNull) {
+        m_sawError.store(false);
+        return;
+    }
+    if (m_sawError.exchange(false) || !changeState(GST_STATE_READY) || m_sawError.exchange(false)) {
         changeState(GST_STATE_NULL);
         m_sawError.store(false);
     }
@@ -603,7 +610,8 @@ void PlayerEngine::setSource(quint64 seq, quint64 epoch, const QUrl &url, Player
     m_rgMode = rg;
     applyAudioFilter();
     const QByteArray uri = url.toEncoded();
-    g_object_set(m_pipeline, "uri", uri.isEmpty() ? nullptr : uri.constData(), nullptr);
+    if (!uri.isEmpty())
+        g_object_set(m_pipeline, "uri", uri.constData(), nullptr);
     Q_EMIT commandDone(seq);
 }
 
@@ -638,7 +646,8 @@ void PlayerEngine::stop(quint64 seq, quint64 epoch, const QUrl &current, Player:
     // Committing the next track overwrote playbin3's "uri"; point it back at the current
     // source, or play() after stop() would start the next track instead.
     const QByteArray uri = current.toEncoded();
-    g_object_set(m_pipeline, "uri", uri.isEmpty() ? nullptr : uri.constData(), nullptr);
+    if (!uri.isEmpty())
+        g_object_set(m_pipeline, "uri", uri.constData(), nullptr);
     m_rgMode = rg;
     applyAudioFilter();
     Q_EMIT commandDone(seq);

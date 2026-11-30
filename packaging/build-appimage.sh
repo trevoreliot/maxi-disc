@@ -108,7 +108,6 @@ GST_PLUGINS=(
     libgstaudioparsers.so
     libgstid3demux.so
     libgstapetag.so
-    libgsttaglib.so
     # Audio decoders, encoders, muxers/demuxers
     libgstflac.so
     libgstmpg123.so
