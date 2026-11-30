@@ -91,6 +91,9 @@ private:
     // Drops held results and any still on their way (they belong to audio that won't be heard).
     void resetSpectrum();
     bool changeState(int gstState);
+    void initPipeline();
+    void teardownPipeline();
+    void rebuildPipeline();
     void stopPipeline();
     void applyAudioFilter();
     void releaseFilter();
@@ -114,6 +117,7 @@ private:
     bool m_haveReplayGain = false; // the elements exist (gst-plugins-good)
     bool m_haveSpectrum = false;
     Player::ReplayGainMode m_rgMode = Player::ReplayGainMode::Album;
+    double m_volume = 1.0;
 
     struct PendingSpectrum
     {

@@ -101,18 +101,15 @@ PlayerEngine::PlayerEngine(const PlayerOptions &options, std::shared_ptr<Gapless
 {
     gst::ensureInitialized();
 
-    m_pipeline = gst_element_factory_make("playbin3", nullptr);
-    if (!m_pipeline)
-        qFatal("GStreamer element 'playbin3' is missing (install gst-plugins-base)");
-    gst_object_ref_sink(m_pipeline);
-    g_object_set(m_pipeline, "flags", kPlayFlagAudio | kPlayFlagSoftVolume, nullptr);
-    g_signal_connect(m_pipeline, "about-to-finish", G_CALLBACK(&EngineCallbacks::aboutToFinish), this);
-
     // Children, so they move to the engine thread with us.
     m_spectrumTimer = new QTimer(this);
     m_spectrumTimer->setSingleShot(true);
     m_spectrumTimer->setTimerType(Qt::PreciseTimer);
     connect(m_spectrumTimer, &QTimer::timeout, this, &PlayerEngine::flushDueSpectrum);
+
+    m_positionTimer = new QTimer(this);
+    m_positionTimer->setInterval(kPositionIntervalMs);
+    connect(m_positionTimer, &QTimer::timeout, this, &PlayerEngine::updatePosition);
 
     m_haveReplayGain = elementExists("rgvolume") && elementExists("rglimiter");
     m_haveSpectrum = elementExists("spectrum") && elementExists("audioconvert");
@@ -120,15 +117,36 @@ PlayerEngine::PlayerEngine(const PlayerOptions &options, std::shared_ptr<Gapless
         qCWarning(lcPlayer) << "ReplayGain unavailable (install gst-plugins-good)";
     if (!m_haveSpectrum)
         qCWarning(lcPlayer) << "audio analyser unavailable (install gst-plugins-good)";
+
+    initPipeline();
+}
+
+PlayerEngine::~PlayerEngine()
+{
+    // Normally shutdown() already did this on the engine thread.
+    teardownPipeline();
+}
+
+void PlayerEngine::initPipeline()
+{
+    m_pipeline = gst_element_factory_make("playbin3", nullptr);
+    if (!m_pipeline)
+        qFatal("GStreamer element 'playbin3' is missing (install gst-plugins-base)");
+    gst_object_ref_sink(m_pipeline);
+    g_object_set(m_pipeline, "flags", kPlayFlagAudio | kPlayFlagSoftVolume, "volume", m_volume, nullptr);
+    g_signal_connect(m_pipeline, "about-to-finish", G_CALLBACK(&EngineCallbacks::aboutToFinish), this);
+
+    m_filterInstalled = false;
+    m_rgFilterActive = false;
     applyAudioFilter();
 
-    if (!options.audioSink.isEmpty()) {
+    if (!m_options.audioSink.isEmpty()) {
         GError *err = nullptr;
-        GstElement *sink = gst_parse_bin_from_description(options.audioSink.constData(), TRUE, &err);
+        GstElement *sink = gst_parse_bin_from_description(m_options.audioSink.constData(), TRUE, &err);
         if (sink)
             g_object_set(m_pipeline, "audio-sink", sink, nullptr); // playbin takes the floating ref
         else
-            qCWarning(lcPlayer) << "invalid audio sink" << options.audioSink << ":" << (err ? err->message : "");
+            qCWarning(lcPlayer) << "invalid audio sink" << m_options.audioSink << ":" << (err ? err->message : "");
         g_clear_error(&err);
     }
 
@@ -136,25 +154,35 @@ PlayerEngine::PlayerEngine(const PlayerOptions &options, std::shared_ptr<Gapless
     gst_bus_set_sync_handler(bus, &EngineCallbacks::busSync, this, nullptr);
     gst_object_unref(bus);
 
-    m_positionTimer = new QTimer(this);
-    m_positionTimer->setInterval(kPositionIntervalMs);
-    connect(m_positionTimer, &QTimer::timeout, this, &PlayerEngine::updatePosition);
+    m_pipelineNull = true;
+    m_sawError.store(false);
 }
 
-PlayerEngine::~PlayerEngine()
+void PlayerEngine::teardownPipeline()
 {
-    if (m_pipeline) {
-        // Normally shutdown() already did this on the engine thread.
-        gst_element_set_state(m_pipeline, GST_STATE_NULL);
-        GstBus *bus = gst_element_get_bus(m_pipeline);
-        gst_bus_set_sync_handler(bus, nullptr, nullptr, nullptr);
-        gst_object_unref(bus);
-        if (m_rgVolume)
-            gst_object_unref(m_rgVolume);
-        if (m_spectrum)
-            gst_object_unref(m_spectrum);
-        gst_object_unref(m_pipeline);
-    }
+    if (!m_pipeline)
+        return;
+    if (m_positionTimer)
+        m_positionTimer->stop();
+    // NULL joins all streaming threads, so no bus callback can run after this. (If this
+    // blocks forever, the engine was stalled: Player has already moved on without it.)
+    gst_element_set_state(m_pipeline, GST_STATE_NULL);
+    GstBus *bus = gst_element_get_bus(m_pipeline);
+    gst_bus_set_sync_handler(bus, nullptr, nullptr, nullptr);
+    gst_object_unref(bus);
+    releaseFilter();
+    m_filterInstalled = false;
+    m_rgFilterActive = false;
+    gst_object_unref(m_pipeline);
+    m_pipeline = nullptr;
+    m_pipelineNull = true;
+}
+
+void PlayerEngine::rebuildPipeline()
+{
+    teardownPipeline();
+    m_busGeneration.fetch_add(1); // drop any messages posted while tearing down the old pipeline
+    initPipeline();
 }
 
 // Streaming threads (or the engine thread). Forwards every message to the engine thread.
@@ -235,19 +263,15 @@ bool PlayerEngine::changeState(int gstState)
     return true;
 }
 
-// Brings the pipeline down to READY, or leaves/brings it to NULL if an error was posted
-// (or READY failed): GStreamer 1.24 playbin3 can keep a failed urisourcebin across
-// NULL→READY→PLAYING if READY is entered before the new "uri" is set.
+// Brings the pipeline down to READY, or rebuilds playbin3 if an error was posted
+// (or READY failed): GStreamer 1.24 playbin3/uridecodebin3 can retain a failed source
+// URI even after transitioning through GST_STATE_NULL.
 void PlayerEngine::stopPipeline()
 {
-    if (m_pipelineNull) {
-        m_sawError.store(false);
+    if (m_pipelineNull && !m_sawError.load())
         return;
-    }
-    if (m_sawError.exchange(false) || !changeState(GST_STATE_READY) || m_sawError.exchange(false)) {
-        changeState(GST_STATE_NULL);
-        m_sawError.store(false);
-    }
+    if (m_sawError.exchange(false) || !changeState(GST_STATE_READY) || m_sawError.exchange(false))
+        rebuildPipeline();
 }
 
 // (Re)builds playbin3's audio-filter: [rgvolume ! rglimiter !] [the spectrum chain]. The
@@ -504,9 +528,7 @@ void PlayerEngine::handleMessage(GstMessage *msg, quint64 spectrumGeneration, in
         g_clear_error(&err);
         g_free(debug);
 
-        changeState(GST_STATE_NULL);
-        m_sawError.store(false);
-        m_busGeneration.fetch_add(1); // one error per failure, not one per element
+        rebuildPipeline(); // GStreamer 1.24 playbin3 can retain a failed urisourcebin across NULL
         m_currentStreamStarted = false;
         m_target = Player::PlaybackState::Stopped;
         m_prerolled = false;
@@ -665,6 +687,7 @@ void PlayerEngine::setVolume(quint64 seq, double volume)
 {
     if (skip(seq))
         return;
+    m_volume = volume;
     g_object_set(m_pipeline, "volume", volume, nullptr);
     Q_EMIT commandDone(seq);
 }
@@ -695,18 +718,7 @@ void PlayerEngine::setSpectrumActive(quint64 seq, bool active)
 
 void PlayerEngine::shutdown()
 {
-    if (m_pipeline) {
-        m_positionTimer->stop();
-        // NULL joins all streaming threads, so no bus callback can run after this. (If this
-        // blocks forever, the engine was stalled: Player has already moved on without it.)
-        gst_element_set_state(m_pipeline, GST_STATE_NULL);
-        GstBus *bus = gst_element_get_bus(m_pipeline);
-        gst_bus_set_sync_handler(bus, nullptr, nullptr, nullptr);
-        gst_object_unref(bus);
-        releaseFilter();
-        gst_object_unref(m_pipeline);
-        m_pipeline = nullptr;
-    }
+    teardownPipeline();
     QThread::currentThread()->quit();
 }
 
