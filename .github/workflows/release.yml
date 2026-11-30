@@ -176,7 +176,7 @@ jobs:
           test -x "${APPIMAGE}"
 
           echo "==> Checking --version"
-          "${APPIMAGE}" --version
+          QT_QPA_PLATFORM=offscreen "${APPIMAGE}" --version
 
           echo "==> Running headless UI smoke test"
           QT_QPA_PLATFORM=offscreen "${APPIMAGE}" \
