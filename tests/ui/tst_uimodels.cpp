@@ -357,7 +357,7 @@ private Q_SLOTS:
         const QColor ok = load(QStringLiteral("OK Computer"));
         const QColor kidA = load(QStringLiteral("Kid A"));
         QVERIFY(ok.isValid() && kidA.isValid());
-        QVERIFY2(ok.red() > ok.blue() && kidA.blue() > kidA.red(), qPrintable(ok.name() + u' ' + kidA.name()));
+        QVERIFY2(ok.red() > ok.blue() && kidA.blue() > kidA.red(), qPrintable(ok.name() + QLatin1Char(' ') + kidA.name()));
     }
 
     void spineTextContrast()

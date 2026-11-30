@@ -172,7 +172,7 @@ QString CoverLoader::roundUrl(const QString &coverUrl)
     static const QString square = QStringLiteral("image://cover/");
     if (!coverUrl.startsWith(square))
         return {};
-    return QStringLiteral("image://coverround/") + QStringView(coverUrl).mid(square.size());
+    return QStringLiteral("image://coverround/") + coverUrl.mid(square.size());
 }
 
 QString CoverLoader::key(const QString &coverUrl)
