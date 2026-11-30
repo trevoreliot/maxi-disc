@@ -1,172 +1,119 @@
 # GEMINI.md
 
-Music library manager (playback, tagging, artwork, USB sync, NetMD MiniDisc upload).
+**MaxiDisc** (`maxidisc` binary; internal app/org/desktop id `music-md-manager` for stable DB,
+settings, keyring, and `pass` paths). Music library manager with playback, tagging, artwork,
+USB DAP sync, Sony NetMD MiniDisc upload, 2.5D MD Visualizer, and MD sticker label printing.
 C++20 + Qt 6 Qt Quick/QML, Linux only. GPL-3.0-or-later.
 
-**The plan is `docs/PLAN.md`. Read it first.** Work ONE milestone per session, in order.
-A milestone is done only when its "Done when" criteria pass AND the user has run its
-"User test". Then tick the box, commit, and stop. Put new ideas or scope creep under
-"Follow-ups" in the plan instead of growing the current milestone.
+**The roadmap is `docs/PLAN.md`. Read it first.** Work ONE milestone or GitHub issue per session.
+A milestone is done only when its "Done when" criteria pass AND the user has run its "User test".
+Then tick the box, commit, and stop. Put new ideas or scope creep under "Follow-ups" in
+`docs/PLAN.md` (or a GitHub issue) instead of expanding the current task.
 
 ## Build & test
 
 ```sh
-cmake --preset debug            # Debug + ASan/UBSan, Ninja, build/debug
+cmake --preset debug            # Debug + ASan/UBSan + QML debug, Ninja, build/debug
 cmake --build --preset debug
-ctest --preset debug            # unit tests, Qt Quick tests, app smoke test, qmllint
-./build/debug/src/app/music-md-manager
+ctest --preset debug            # 46 tests: unit, Qt Quick, app smoke, qmllint
+./build/debug/src/app/maxidisc
 
-cmake --preset release && cmake --build --preset release   # RelWithDebInfo, no sanitizers
+cmake --preset release && cmake --build --preset release   # RelWithDebInfo, no sanitizers/QML debug
+ctest --preset release
 ```
 
-Done-when gate for every milestone: debug preset builds with **zero warnings**
-(`-Werror` is on), `ctest --preset debug` is fully green, qmllint clean.
+Done-when gate: debug preset builds with **zero warnings** (`-Werror` is on), `ctest --preset debug`
+is fully green (check exit code, never grep output for "passed"), and `qmllint` is clean. Also run
+`ctest --preset release` when touching playback, threading, or build/packaging.
 
 ## Layout
 
-- `src/core/` — `mmm_core` static lib. **C++ and Qt Core only (plus non-GUI Qt modules
-  like Sql/Network/DBus). No QML, no Gui.** Must be testable headless. Namespace `mmm`.
-- `src/ui/` — `mmm_ui` QML module (URI `MusicMdManager`). C++ models/bridges exposed
-  with `QML_ELEMENT` / `QML_SINGLETON`; QML files under `src/ui/qml/`.
-  - `Library` (QML singleton): owns the `LibraryScanner` and a read-query thread pool.
-    **Construct it before the QML engine** (main.cpp, tst_qml's Setup); QML gets it via `create()`.
-  - `librarymodels.h`: list models load through `Library::runQuery()` on the pool (each pool
-    thread has its own `Database`), never on the UI thread. `LibraryListModel` drops stale
-    results (generation counter) and refreshes in place when row ids are unchanged.
-  - `CoverImageProvider` ("image://cover/…"): folder art, else embedded art; resized to
-    128/256/512/1024 buckets and cached as JPEG in `AppPaths::coverCacheDir()`.
-  - Read-side SQL lives in core `LibraryQuery` (tested headless, incl. a 100k-track timing test).
-  - `Playback` (QML singleton): wraps core `PlaybackController` + owns `MprisService`; persists
-    volume/repeat/ReplayGain in QSettings. Construct before the engine, like `Library`.
-  - Shell (`Main.qml`): `TopChrome` header, a `StackLayout` of screens (`MainMenuView`, `LibraryView`,
-    `ExportView`, `VisualizerView`, `LabelsView`), `QueuePanel` docked right, `TransportBar` footer (`Main.minimumWidth` 960).
-    Screens stay alive, so their state (browse selection, open album) survives switching.
-  - Singletons & providers constructed before the QML engine (`main.cpp`, `tst_qml`'s `Setup`): `Library`,
-    `Playback`, `Devices`, `Sync`, `MiniDisc`, `OnDevice`, `ListenBrainz`, `Discord`, `SendToDevice`,
-    `SpineColors`, `Labels`; image providers `"cover"`, `"coverround"` (`CoverImageProvider`), and
-    `"labelpreview"` (`LabelPreviewProvider`).
-  - Keyboard: `KeyRouter` (C++, `keyrouter.cpp`) is the **one** place keys are bound; it filters the
-    window's key events into actions. `Main.handleAction()` handles global ones and forwards movement
-    to the queue (if `queueFocused`) or the current screen's `handleAction()`, which tracks its own
-    panes and returns false when "move right" runs off its edge. Views expose `moveSelection()` /
-    `activateCurrent()` / `paneActive`; list rows use `NavRow`, panes `FocusBar`. Don't add QML
-    `Shortcut`s or `Keys` handlers for navigation: add a binding + action instead. **Popups must take
-    focus (`focus: true`)**, or the router keeps handling keys (incl. Esc) under them (opt in to routed
-    keys with `routeKeys: true`).
-  - Subsystems & ADRs: detailed designs for completed milestones (tag editing, artwork finder, UDisks2
-    devices/profiles, USB sync & on-device browser, vendored `third_party/libnetmd` & `third_party/atracdenc`,
-    ListenBrainz/`pass`, Discord IPC, right-click menus, audio analyser, spinning disc, MD Visualizer)
-    live in `docs/decisions/` and `docs/plans/`.
-  - `Theme` (C++ QML singleton): colours, spacing, radii, font sizes. Use its tokens, not literals.
-    Fusion ignores the application palette: `Main.qml` maps Theme onto the window `palette`, so
-    standalone components in tests render with default colours (only `Main` screenshots are themed).
-- `src/app/` — `main.cpp` only: app setup and loads `MusicMdManager/Main`. It's a `QApplication` (links
-  Widgets) only so Plasma gives Qt Quick's `FileDialog` the native KDE dialog (multi-select, type-to-find).
-- `tools/mmm-play/` — terminal player on `mmm::Player` (manual testing / debugging):
-  `./build/debug/tools/mmm-play/mmm-play FILE...` (space, ←/→, +/-, n/p, q).
-- `tools/mmm-tags/` — prints what `TagReader` sees: `mmm-tags [--cover DIR] [--db FILE] PATH...`
-  (files or folders, recursive).
-- `tools/mmm-scan/` — manage library folders and scan them: `mmm-scan --add DIR`, `--scan`,
-  `--watch`, `--list`, `--remove DIR`. Uses the app's DB (`AppPaths::defaultDatabasePath()`,
-  `~/.local/share/music-md-manager/library.db`) unless `--db FILE`.
-- `tools/mmm-labels/` — MiniDisc label PDF generator & `lp` printer (`testsheet`, `render`, `printers`).
-- `tests/core/` — Qt Test, one `tst_*.cpp` per class, `QTEST_GUILESS_MAIN`.
-- `tests/ui/` — C++ tests that need the UI layer (models, cover provider), plus
-  `fixturelibrary.h`: a small DB with real folder + embedded art, shared with the QML tests.
-- `tests/qml/` — Qt Quick Test, `tst_*.qml` files, picked up by `tst_qml` (its Setup builds
-  the fixture library). Only `Kid A/01.flac` exists on disk (real audio, tags = its DB row): tests that
-  edit its tags must put them back. `tst_navigation.qml` drives the whole shell by keyboard (the M5b user
-  test path); `tst_keys.qml` covers the key → action table. `MMM_SCREENSHOT_DIR=/tmp/x ./build/debug/tests/tst_qml` saves a PNG
-  per view: use it to *look* at UI changes.
-- App dev flags: `--database FILE`, `--no-scan`, and hidden `--screenshot FILE [--screenshot-delay MS]`.
-- `tools/dev/catch-stall.sh BINARY [FUNCS]` — reruns a test 3-at-a-time and dumps all thread
-  backtraces (gdb) if one stalls. Use it on any intermittent hang instead of guessing.
-- `docs/` — plan and design notes (udev rules, device notes, etc.).
-  `docs/decisions/NNNN-*.md`: decision records (context, evidence, decision, how to revisit).
-  Add one for any decision the user may want to revisit later.
+- `src/core/` — `mmm_core` static lib. **C++ and Qt Core only (plus Sql/Network/DBus/Concurrent).
+  No QML, no Gui.** Must stay testable headless. Namespace `mmm`.
+- `src/ui/` — `mmm_labelrender` (QtGui PDF/preview renderer + bundled SIL OFL fonts) and `mmm_ui`
+  QML module (URI `MusicMdManager`, `DEPENDENCIES QtQuick`). C++ models/bridges exposed via
+  `QML_ELEMENT` / `QML_SINGLETON`; QML files under `src/ui/qml/`.
+  - Singletons & image providers constructed **before** the QML engine (`src/app/main.cpp` and
+    `tests/qml/tst_qml.cpp`'s `Setup`): `Library`, `Playback`, `ListenBrainz`, `Discord`, `Desktop`,
+    `Devices`, `Sync`, `OnDevice`, `MiniDisc`, `SendToDevice`, `SpineColors`, `Labels`; image
+    providers `"cover"`, `"coverround"` (`CoverImageProvider`), and `"labelpreview"`
+    (`LabelPreviewProvider`).
+  - Shell (`Main.qml`): `TopChrome` header, `StackLayout` of persistent screens (`MainMenuView`,
+    `LibraryView`, `ExportView`, `VisualizerView`, `LabelsView`), docked `QueuePanel`, and
+    `TransportBar` footer (`Main.minimumWidth` 960).
+  - Keyboard (`keyrouter.cpp`): `KeyRouter` is the **one** place keys are bound (window event filter
+    → actions). `Main.handleAction()` routes global actions and delegates pane movement to the queue
+    or active screen. Don't add QML `Shortcut`s or `Keys` handlers for navigation. **Popups must
+    take focus (`focus: true`)** (opt in to routed keys with `routeKeys: true`).
+  - `Theme` (C++ QML singleton): colours, spacing, radii, font sizes — use tokens, never literals.
+    `Main.qml` maps `Theme` onto the window `palette` for Fusion controls.
+  - Read-side SQL lives in core `LibraryQuery`; list models load off the UI thread via
+    `Library::runQuery()` (each pool thread owns its own `Database`).
+  - Detailed designs & ADRs live in `docs/decisions/` and `docs/plans/`.
+- `src/app/` — `main.cpp` only (builds `maxidisc`, embeds multi-size PNG icons from `assets/icons/`).
+  Uses `QApplication` (Widgets) solely so Plasma provides native KDE file dialogs.
+- `assets/` — `assets/icons/` (SVG master + 16–512 px PNGs) and `assets/fonts/` (bundled SIL OFL).
+- `packaging/` — `music-md-manager.desktop`, `music-md-manager.metainfo.xml`, `AppRun`, and
+  `build-appimage.sh`.
+- `.github/workflows/release.yml` — builds, tests, packages, and smoke-tests
+  `MaxiDisc-<ver>-x86_64.AppImage` on `ubuntu-24.04` (Qt 6.8.3 + static hidden-visibility TagLib 2.0
+  with `TRACE_IN_RELEASE=ON` + QtKeychain), creating a draft GitHub Release on `v*` tags.
+- `tools/` — companion CLIs (`mmm-play`, `mmm-tags`, `mmm-scan`, `mmm-labels`) and
+  `tools/dev/catch-stall.sh` (re-runs a test 3-at-a-time and dumps gdb thread backtraces on hang).
+- `tests/` — `tests/core/` (`QTEST_GUILESS_MAIN`), `tests/ui/` (models/providers + shared
+  `fixturelibrary.h`), `tests/qml/` (`tst_qml` Qt Quick Test; only `Kid A/01.flac` exists on disk —
+  tests editing its tags must restore them; `MMM_SCREENSHOT_DIR=/tmp/x ./build/debug/tests/tst_qml`
+  saves PNGs to inspect UI changes).
+- App dev flags: `--database FILE`, `--no-scan`, `--no-mpris`, `--no-devices`, `--quit-after-load`,
+  and hidden `--screenshot FILE [--screenshot-delay MS]`.
 
-## Conventions
+## Conventions & invariants
 
-- Strict compile flags live on the `mmm_build_flags` INTERFACE target. Link it
-  `PRIVATE` into every target we own. Don't loosen flags to make a warning go away. Fix it.
-- `QT_NO_KEYWORDS`: write `Q_SIGNALS` / `Q_SLOTS` / `Q_EMIT`, not `signals` / `slots` / `emit`.
-- `QT_NO_CAST_FROM_ASCII`: use `QStringLiteral` / `u"..."_s` / `QLatin1StringView`.
-- RAII everywhere; no owning raw pointers outside Qt parent/child ownership.
-- Long work (scan, fetch, copy, transcode, MD upload, network) runs on QThreadPool;
-  results come back via queued signals. Workers never touch QML objects.
-- ListenBrainz tokens and Discord keys / secrets are supplied at runtime. **Never commit them.**
-- QML files inside the `MusicMdManager` module must not `import MusicMdManager`
-  (qmllint flags it); same-module types are visible already.
-- Add a test for every new core class. Tests that need media generate it with
-  `tests/core/testmedia.h` (GStreamer `audiotestsrc`). Never commit audio files.
-- Player tests use `PlayerOptions{.audioSink = "fakesink sync=true"}`: real-time but silent.
-- GStreamer: bus messages reach `Player` through a sync handler and a queued
-  invocation (no GLib main loop needed). A handler returning `GST_BUS_DROP` **owns** the
-  message. Stale messages are dropped through `Player::Private::generation`.
-- Playback: **every** playback/queue command goes through `PlaybackController` (UI, MPRIS, and
-  later the Emacs D-Bus interface): no playback logic in QML. The queue wins over GStreamer:
-  if the gapless track that started isn't the queue's next, the controller plays the queue's.
-- `Player` is a facade over `detail::PlayerEngine` (src/core/playerengine.*), which owns the
-  playbin3 pipeline on its own thread (docs/decisions/0001). **No GStreamer call may run on the
-  caller's thread.** Commands carry a sequence number and are acked; events carry the stream
-  epoch and are dropped if stale or from a replaced engine. A command unacked for 3 s (or a
-  start not reaching Playing in 6 s) replaces the engine and resumes; >3 recoveries in 30 s →
-  error. Abandoned engines are never joined/destroyed while running (graveyard). Test stalls
-  with `PlayerOptions::beforeStateChange` (see tst_player's StallInjector).
-- Gapless (`Player`): the next URI is set from `about-to-finish` on a streaming thread (mutex).
-  Pitfalls already hit: (1) the *first* STREAM_START after a load is the current track even if
-  the next was committed already: only later ones are advances; (2) committing overwrites
-  playbin3's `uri`, so `stop()` must restore it; (3) never pass the current URI as its own next
-  (self-gapless ends early), so loops restart at EOS; (4) short tracks are read instantly, so
-  give `Player::setUpcomingSources()` *all* following tracks, not one at a time; (5) **never
-  change pipeline state while handling a STREAM_START/advance**: playbin3 can deadlock (main
-  thread in set_state(READY) vs a streaming thread in a playbin3 pad probe). Corrections are
-  deferred (`PlaybackController::deferCorrection`). Always run the release tests too: debug
-  timing hid (1) and (2); the deadlock showed mostly in debug.
-- Gate commands: check ctest's **exit code** (`ctest --preset debug && …`), never grep its
-  output for "passed" ("Failed" matches too: an M5 commit slipped through that way).
-- MPRIS tests run under `dbus-run-session` (private bus); client calls must be async (the service
-  is on the same thread). The app smoke test passes `--no-mpris` and `--no-devices`.
-- Sync tests (`tst_syncplanner`, `tst_usbsync`, `tst_transcoder`, `tst_artshrinker`) use a temp dir as
-  the mounted device and generated media (`testmedia.h`: `generateTone`, `generateImage`).
-- UDisks2 tests (`tst_udisksmonitor`, `tst_devicemanager`) also run under `dbus-run-session`
-  against `tests/core/fakeudisks.h` (a fake service on the private bus): never the real system
-  bus, never real devices. Build its volumes with `FakeUdisks::volume()` (GCC rejects partial
-  designated initializers).
-- QML tests that send real keys to a `Main` window: wait until it has keyboard focus
-  (`win.active && win.activeFocusItem !== null`, re-requesting activation), not just `active`.
-- Database: one `mmm::Database` per thread (Qt SQL connections are thread-bound).
-  Schema (v2: + playlists, items stored by path) changes = **append** a migration step in `database.cpp` (`kMigrations`); never
-  edit a released step. Write methods use SAVEPOINTs so callers can batch in one outer
-  transaction. Call `finish()` on queries with `RETURNING` (or leave scope) before
-  RELEASE, or SQLite errors with "SQL statements in progress".
-- `LibraryScanner`: scans run in `runScan()` on a pool thread with their own `Database`;
-  the worker takes everything by value and only talks back through queued calls. Never
-  remove tracks after an interrupted walk, and never treat a missing library *root* as
-  deleted (unmounted drive). Track `file_mtime` is in **milliseconds**.
-- Tests that create many files use hard links (`::link`) to one tagged file: fast, no space.
-- moc preprocesses test files: no raw string literals (`R"(...)"`) inside macro
-  arguments like `QVERIFY`/`QCOMPARE`. Assign to a variable first.
-- Tag tests: GStreamer `mp4mux` writes track-level MP4 tags that TagLib/iTunes don't read,
-  so MP4 tag coverage comes from TagLib-written files. MP4 cover art has no picture type.
-- Sanitizer defaults (full unwind + LSan suppressions) are compiled into debug
-  executables from `src/sanitizer/sanitizer_defaults.cpp`, so a plain run of the binary
-  is checked the same way as ctest. Suppress only verified third-party leaks, with a
-  comment saying where they were seen. New executables: call `mmm_add_sanitizer_defaults()`.
-- ctest runs headless (`offscreen`), so GPU-driver issues only show up in a real run.
-  Run the app on the real display as part of each milestone's user test.
-- QML: `TestCase` is invisible by default; set `visible: true` or mouse events go nowhere.
-  No translations are loaded, so don't use `qsTr("%n item(s)")` plural forms (prints "(s)").
-  Ids are `int` in QML (row ids stay < 2^31).
-  `someQStringList.indexOf(x)` in QML compiles (qmlcachegen) to C++ that fails `-Wconversion`:
-  use `.includes(x)`.
-- Tests must never touch the user's real library: ctest sets `XDG_DATA_HOME`/`XDG_CACHE_HOME`
-  to `build/*/test-home`, and the app smoke test uses `--database` + `--no-scan`.
-- Tests must never reach the internet: network clients get a base URL (`setBaseUrl`) pointed at
-  `tests/core/testhttpserver.h` (loopback server; it reads POST bodies too). ctest also sets
-  `MMM_MUSICBRAINZ_URL` / `MMM_COVERARTARCHIVE_URL` / `MMM_LISTENBRAINZ_URL` to a closed local port, so
-  anything that slips through fails offline. Tests never use the real keyring or open a browser, and
-  never find the real Discord (ctest sets `MMM_DISCORD_IPC_DIR` to an empty dir) or the real pass store
-  (ctest: `MMM_SECRET_BACKEND=pass`, `PASSWORD_STORE_DIR` / `GNUPGHOME` empty dirs).
-  moc can't parse raw strings containing `//` (URLs): write such JSON fixtures as plain literals.
-- SPDX header `GPL-3.0-or-later` on every source file.
+- **Strict flags**: live on `mmm_build_flags` (link `PRIVATE` into every target we own). Fix warnings;
+  never weaken flags locally (`-DMMM_WERROR=OFF` is only for CI on older Qt headers).
+- **Qt macros & strings**: `QT_NO_KEYWORDS` (`Q_SIGNALS`/`Q_SLOTS`/`Q_EMIT`); `QT_NO_CAST_FROM_ASCII`
+  (`QStringLiteral`/`QLatin1Char`/`QLatin1StringView`). RAII everywhere; no owning raw pointers
+  outside Qt parent/child ownership. SPDX `GPL-3.0-or-later` on every source file.
+- **Background work**: scan, fetch, copy, transcode, MD upload, and network run on `QThreadPool` /
+  worker threads; results return via queued signals. Workers never touch QML objects.
+- **Secrets**: ListenBrainz tokens and Discord app IDs are runtime-only. **Never commit them.**
+- **Qt 6.8 & GStreamer 1.24 compatibility (CI / AppImage baseline)**:
+  - Don't rely on Qt 6.10+ string overloads (`QString + QStringView`, `QString + u' '`); use `.mid()`
+    or `QLatin1Char`.
+  - Keep `DEPENDENCIES QtQuick` on `qt_add_qml_module`; don't combine `property real x: 0` with
+    `NumberAnimation on x` (use a standalone `NumberAnimation { target: ...; property: "x" }`).
+  - When clearing focus from a `TextField` inside `ApplicationWindow`, set `field.focus = false`
+    before `root.contentItem.forceActiveFocus()` (Qt 6.8 `FocusScope` keeps focus on the field
+    otherwise).
+  - `QCollator` falls back from `QLocale::C` to `QLocale(QLocale::English, QLocale::UnitedStates)`
+    so numeric sorting works under `C.UTF-8`.
+  - Don't bundle `libgsttaglib.so` in the AppImage (on Ubuntu 24.04 it pulls TagLib 1.13 `libtag.so.1`).
+- **Playback & GStreamer**:
+  - Every playback/queue command goes through `PlaybackController` (no playback logic in QML).
+  - `Player` wraps `detail::PlayerEngine` (`src/core/playerengine.*`), which owns `playbin3` on its
+    own thread (`docs/decisions/0001`). **No GStreamer call on the caller's thread.** Events carry
+    the stream epoch; unacked commands (3 s) or stalled starts (6 s) replace the engine (abandoned
+    engines are never joined while stuck).
+  - On GStreamer errors, `PlayerEngine::rebuildPipeline()` tears down `playbin3`, bumps
+    `m_busGeneration`, and creates a fresh `playbin3` (GStreamer 1.24 `uridecodebin3` can keep a
+    failed source URI across `GST_STATE_NULL`). Never pass `nullptr` to `playbin3`'s `uri`.
+  - Gapless: `about-to-finish` runs on a streaming thread (mutex); first `STREAM_START` is the
+    current track; `stop()` restores `uri`; never queue the current URI as its own next; pass all
+    upcoming tracks to `setUpcomingSources()`; **never change pipeline state while handling
+    `STREAM_START`/advance** (defer corrections via `PlaybackController::deferCorrection`).
+- **Database**: one `mmm::Database` per thread. Schema is currently **v7**; changes must **append**
+  a migration step in `kMigrations` (`database.cpp`), never edit a released step. Write methods use
+  `SAVEPOINT`s; call `finish()` on `RETURNING` queries before `RELEASE`.
+- **Scanner**: runs on a pool thread with its own `Database`; never deletes tracks after an
+  interrupted walk or for an unmounted library root. `file_mtime` is in milliseconds.
+- **QML & moc gotchas**: no `import MusicMdManager` inside `src/ui/qml/`; `TestCase` needs
+  `visible: true` for mouse events; no `qsTr("%n item(s)")` plurals (no translations loaded); use
+  `.includes(x)` instead of `.indexOf(x)` on `QStringList` (avoids `-Wconversion` in qmlcachegen);
+  no raw string literals (`R"(...)"`) inside Qt Test macros or containing `//` in moc-parsed files;
+  wait for `win.active && win.activeFocusItem !== null` before sending real keys in QML tests.
+- **Test isolation**: tests never touch real libraries, hardware, keyrings, `pass`, Discord, or the
+  internet (`ctest` sets isolated `XDG_*`, closed local ports for HTTP APIs, empty `pass`/Discord
+  dirs; MPRIS and UDisks2 tests run under `dbus-run-session` against fakes; media is generated via
+  `tests/core/testmedia.h` — never commit audio files; player tests use `fakesink sync=true`).
+  New executables must call `mmm_add_sanitizer_defaults()`. Run the app on a real display as part
+  of each milestone's user test (offscreen tests miss GPU/Wayland issues).
