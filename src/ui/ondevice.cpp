@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJSEngine>
+#include <QLocale>
 
 #include <algorithm>
 #include <map>
@@ -206,7 +207,8 @@ void OnDeviceModel::rebuild()
     m_rebuildTimer.stop();
     // Artist → album → tracks. Names compare like the library's (leading "The " ignored,
     // locale-aware); "Unknown …" go last.
-    QCollator collator;
+    const QLocale sys = QLocale::system();
+    QCollator collator(sys.language() == QLocale::C ? QLocale(QLocale::English, QLocale::UnitedStates) : sys);
     collator.setNumericMode(true);
     collator.setCaseSensitivity(Qt::CaseInsensitive);
     struct Album

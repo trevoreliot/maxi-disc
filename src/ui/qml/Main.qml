@@ -101,12 +101,15 @@ ApplicationWindow {
     // A click in a pane gives it the keyboard (and takes it from the search field).
     function paneClicked(queue: bool) {
         queueFocused = queue;
-        if (topChrome.searchHasFocus)
+        if (topChrome.searchHasFocus) {
+            topChrome.blurSearch();
             root.contentItem.forceActiveFocus();
+        }
     }
 
     // Takes keyboard focus out of the search field (filter stays active on the current screen's left pane).
     function leaveSearchField() {
+        topChrome.blurSearch();
         root.contentItem.forceActiveFocus();
         if (currentScreen === Main.LibraryScreen)
             libraryScreen.focusedPane = LibraryView.Browse;

@@ -27,6 +27,10 @@ ToolBar {
         searchField.selectAll();
     }
 
+    function blurSearch() {
+        searchField.focus = false;
+    }
+
     function clearSearch() {
         searchField.text = "";
     }

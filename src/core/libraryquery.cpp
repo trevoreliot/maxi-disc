@@ -5,6 +5,7 @@
 
 #include <QCollator>
 #include <QHash>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -56,7 +57,9 @@ bool run(QSqlQuery &q)
 
 QCollator makeCollator()
 {
-    QCollator c;
+    // Qt's C locale uses POSIX collation, which ignores setNumericMode(true).
+    const QLocale sys = QLocale::system();
+    QCollator c(sys.language() == QLocale::C ? QLocale(QLocale::English, QLocale::UnitedStates) : sys);
     c.setCaseSensitivity(Qt::CaseInsensitive);
     c.setNumericMode(true); // "Album 2" before "Album 10"
     c.setIgnorePunctuation(false);

@@ -39,6 +39,8 @@ set_source_files_properties(qml/ContextMenus.qml PROPERTIES QT_QML_SINGLETON_TYP
 qt_add_qml_module(mmm_ui
     URI MusicMdManager
     VERSION 1.0
+    DEPENDENCIES
+        QtQuick
     QML_FILES
         qml/Main.qml
         qml/TopChrome.qml
