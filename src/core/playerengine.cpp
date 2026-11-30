@@ -165,6 +165,8 @@ GstBusSyncReply EngineCallbacks::busSync(GstBus *, GstMessage *msg, gpointer sel
     auto *e = static_cast<PlayerEngine *>(self);
     quint64 spectrumGen = 0;
     int spectrumRate = 0;
+    if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ERROR)
+        e->m_sawError.store(true);
     if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ELEMENT && gst_message_has_name(msg, "spectrum")) {
         if (!e->m_spectrumActive.load()) {
             gst_message_unref(msg); // the analyser was just turned off: not worth a trip
@@ -227,6 +229,18 @@ bool PlayerEngine::changeState(int gstState)
         return false;
     }
     return true;
+}
+
+// Brings the pipeline down to READY, or NULL if an error was posted (or READY failed):
+// GStreamer 1.24 playbin3 can keep a failed urisourcebin across READY→READY if the bus
+// error was dropped before handleMessage() ran.
+void PlayerEngine::stopPipeline()
+{
+    const bool ok = changeState(GST_STATE_READY);
+    if (!ok || m_sawError.exchange(false)) {
+        changeState(GST_STATE_NULL);
+        m_sawError.store(false);
+    }
 }
 
 // (Re)builds playbin3's audio-filter: [rgvolume ! rglimiter !] [the spectrum chain]. The
@@ -484,6 +498,7 @@ void PlayerEngine::handleMessage(GstMessage *msg, quint64 spectrumGeneration, in
         g_free(debug);
 
         changeState(GST_STATE_NULL);
+        m_sawError.store(false);
         m_busGeneration.fetch_add(1); // one error per failure, not one per element
         m_currentStreamStarted = false;
         m_target = Player::PlaybackState::Stopped;
@@ -576,7 +591,7 @@ void PlayerEngine::setSource(quint64 seq, quint64 epoch, const QUrl &url, Player
 {
     if (skip(seq))
         return;
-    changeState(GST_STATE_READY); // streaming threads stopped: no about-to-finish now
+    stopPipeline(); // streaming threads stopped: no about-to-finish now
     resetStream(epoch);
     {
         // A late about-to-finish from the old stream may have committed something (only if
@@ -597,7 +612,8 @@ void PlayerEngine::play(quint64 seq)
     if (skip(seq))
         return;
     m_target = Player::PlaybackState::Playing;
-    changeState(GST_STATE_PLAYING);
+    if (!changeState(GST_STATE_PLAYING))
+        m_sawError.store(true);
     Q_EMIT commandDone(seq);
 }
 
@@ -606,7 +622,9 @@ void PlayerEngine::pause(quint64 seq)
     if (skip(seq))
         return;
     m_target = Player::PlaybackState::Paused;
-    if (changeState(GST_STATE_PAUSED) && m_state == Player::PlaybackState::Playing)
+    if (!changeState(GST_STATE_PAUSED))
+        m_sawError.store(true);
+    else if (m_state == Player::PlaybackState::Playing)
         updatePosition(); // already prerolled: report where we stopped right away
     Q_EMIT commandDone(seq);
 }
@@ -615,7 +633,7 @@ void PlayerEngine::stop(quint64 seq, quint64 epoch, const QUrl &current, Player:
 {
     if (skip(seq))
         return;
-    changeState(GST_STATE_READY);
+    stopPipeline();
     resetStream(epoch);
     // Committing the next track overwrote playbin3's "uri"; point it back at the current
     // source, or play() after stop() would start the next track instead.

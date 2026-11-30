@@ -91,6 +91,7 @@ private:
     // Drops held results and any still on their way (they belong to audio that won't be heard).
     void resetSpectrum();
     bool changeState(int gstState);
+    void stopPipeline();
     void applyAudioFilter();
     void releaseFilter();
     void setEngineState(Player::PlaybackState s);
@@ -131,6 +132,7 @@ private:
     QTimer *m_positionTimer = nullptr;
     std::atomic<quint64> m_streamEpoch{0}; // read by about-to-finish (streaming thread)
     std::atomic<quint64> m_busGeneration{0};
+    std::atomic<bool> m_sawError{false};   // set by busSync / failed state changes; triggers NULL reset
     Player::PlaybackState m_target = Player::PlaybackState::Stopped;
     Player::PlaybackState m_state = Player::PlaybackState::Stopped;
     bool m_prerolled = false;

@@ -146,8 +146,10 @@ Rectangle {
                 // animation keeps the bounds it started with).
                 onTextChanged: if (marquee.running) marquee.restart()
 
-                NumberAnimation on scrollX { // the title marquee: only while playing and shown
+                NumberAnimation { // the title marquee: only while playing and shown
                     id: marquee
+                    target: readoutText
+                    property: "scrollX"
                     running: root.displayMode === 2 && readoutText.overflows && root.playing && root.animationsEnabled
                     from: turned.width
                     to: -readoutText.implicitWidth
