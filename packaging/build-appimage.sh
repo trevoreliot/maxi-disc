@@ -49,7 +49,6 @@ cp "${REPO_ROOT}/packaging/music-md-manager.desktop" "${APPDIR}/music-md-manager
 # Deploy Qt 6 libraries, QML imports, and plugins via linuxdeploy + linuxdeploy-plugin-qt.
 echo "==> Running linuxdeploy (Qt + atracdenc)"
 export QML_SOURCES_PATHS="${REPO_ROOT}/src/ui/qml"
-export EXTRA_QT_MODULES="sql"
 export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqwayland-egl.so;libqxcb.so"
 export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
 
@@ -61,24 +60,26 @@ export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
     --icon-file "${REPO_ROOT}/assets/icons/music-md-manager-256.png" \
     --plugin qt
 
-# Ensure critical Qt 6 runtime plugins are always present (SQLite, HTTPS TLS, image formats, Wayland).
+# Ensure the exact Qt 6 runtime plugins we need are present (without unused DB/GTK3 drivers).
 QT_PLUGINS_SRC="$("${QMAKE}" -query QT_INSTALL_PLUGINS)"
 echo "==> Verifying Qt 6 plugins from ${QT_PLUGINS_SRC}"
-for subdir in sqldrivers tls imageformats wayland-shell-integration wayland-graphics-integration-client platformthemes; do
-    if [[ -d "${QT_PLUGINS_SRC}/${subdir}" ]]; then
-        mkdir -p "${APPDIR}/usr/plugins/${subdir}"
-        cp -a "${QT_PLUGINS_SRC}/${subdir}/"*.so "${APPDIR}/usr/plugins/${subdir}/" 2>/dev/null || true
-    fi
-done
-# Make sure QtWayland platform plugins are present alongside xcb.
-if [[ -d "${QT_PLUGINS_SRC}/platforms" ]]; then
-    mkdir -p "${APPDIR}/usr/plugins/platforms"
-    for p in libqwayland-generic.so libqwayland-egl.so libqwayland.so libqoffscreen.so; do
-        if [[ -f "${QT_PLUGINS_SRC}/platforms/${p}" ]]; then
-            cp -a "${QT_PLUGINS_SRC}/platforms/${p}" "${APPDIR}/usr/plugins/platforms/"
+copy_qt_plugins() {
+    local subdir="$1"
+    shift
+    for p in "$@"; do
+        if [[ -f "${QT_PLUGINS_SRC}/${subdir}/${p}" ]]; then
+            mkdir -p "${APPDIR}/usr/plugins/${subdir}"
+            cp -a "${QT_PLUGINS_SRC}/${subdir}/${p}" "${APPDIR}/usr/plugins/${subdir}/"
         fi
     done
-fi
+}
+copy_qt_plugins sqldrivers libqsqlite.so
+copy_qt_plugins tls libqopensslbackend.so libqcertonlybackend.so
+copy_qt_plugins imageformats libqjpeg.so libqpng.so libqgif.so libqico.so
+copy_qt_plugins platformthemes libqxdgdesktopportal.so
+copy_qt_plugins platforms libqwayland-generic.so libqwayland-egl.so libqwayland.so libqxcb.so libqoffscreen.so
+copy_qt_plugins wayland-shell-integration libxdg-shell.so
+copy_qt_plugins wayland-graphics-integration-client libqt-plugin-wayland-egl.so libshm-emulation-server.so
 
 # Bundle GStreamer 1.0 audio/image plugins and gst-plugin-scanner.
 GST_PLUGINS_SRC="$(pkg-config --variable=pluginsdir gstreamer-1.0)"
@@ -140,20 +141,20 @@ DEPLOY_EXTRA_ARGS=()
 for plugin in "${GST_PLUGINS[@]}"; do
     if [[ -f "${GST_PLUGINS_SRC}/${plugin}" ]]; then
         cp -a "${GST_PLUGINS_SRC}/${plugin}" "${GST_DEST}/"
-        DEPLOY_EXTRA_ARGS+=(--library "${GST_DEST}/${plugin}")
     fi
 done
+DEPLOY_EXTRA_ARGS+=(--deploy-deps-only "${GST_DEST}")
 
 if [[ -n "${GST_SCANNER_SRC}" && -x "${GST_SCANNER_SRC}/gst-plugin-scanner" ]]; then
     mkdir -p "${APPDIR}/usr/libexec/gstreamer-1.0"
     cp -a "${GST_SCANNER_SRC}/gst-plugin-scanner" "${APPDIR}/usr/libexec/gstreamer-1.0/"
-    DEPLOY_EXTRA_ARGS+=(--executable "${APPDIR}/usr/libexec/gstreamer-1.0/gst-plugin-scanner")
+    DEPLOY_EXTRA_ARGS+=(--deploy-deps-only "${APPDIR}/usr/libexec/gstreamer-1.0/gst-plugin-scanner")
 fi
 
-# Also resolve shared-library dependencies of any extra Qt plugins we copied.
-for extra_so in "${APPDIR}/usr/plugins/"*/*.so; do
-    if [[ -f "${extra_so}" ]]; then
-        DEPLOY_EXTRA_ARGS+=(--library "${extra_so}")
+# Resolve shared-library dependencies of every bundled Qt plugin directory.
+for plugin_dir in "${APPDIR}/usr/plugins/"*; do
+    if [[ -d "${plugin_dir}" ]] && compgen -G "${plugin_dir}/*.so" >/dev/null; then
+        DEPLOY_EXTRA_ARGS+=(--deploy-deps-only "${plugin_dir}")
     fi
 done
 

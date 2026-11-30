@@ -161,6 +161,10 @@ jobs:
           set -euo pipefail
           PREFIX="${GITHUB_WORKSPACE}/.deps-prefix"
           export LD_LIBRARY_PATH="${PREFIX}/lib:${PREFIX}/lib64:${QT_ROOT_DIR}/lib:${LD_LIBRARY_PATH:-}"
+          # Remove unused Qt plugins whose optional client libraries (Mimer, Postgres, MySQL, ODBC, GTK3)
+          # aren't installed; linuxdeploy-plugin-qt otherwise fails trying to bundle their dependencies.
+          rm -f "${QT_ROOT_DIR}/plugins/sqldrivers"/libqsql{mimer,mysql,oci,odbc,psql,ibase}.so \
+                "${QT_ROOT_DIR}/plugins/platformthemes/libqgtk3.so"
           mkdir -p dist
           packaging/build-appimage.sh build/release dist "${{ steps.meta.outputs.version }}"
 
