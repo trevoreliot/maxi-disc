@@ -75,6 +75,7 @@ public:
         PlayCase,          // MD Visualizer: the case that's out into the player, from its first track
         VolumeDown,        // anywhere: a step quieter
         VolumeUp,          // anywhere: a step louder
+        ToggleMiniPlayer,  // anywhere: switch between main window and compact mini-player (Ctrl+M)
     };
     Q_ENUM(Action)
 

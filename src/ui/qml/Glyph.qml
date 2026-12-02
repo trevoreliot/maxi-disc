@@ -7,12 +7,15 @@ import QtQuick.Shapes
 Item {
     id: root
 
-    // "play", "pause", "stop", "prev", "next" (filled) or "repeat", "shuffle" (stroked)
+    // "play", "pause", "stop", "prev", "next" (filled) or
+    // "repeat", "shuffle", "miniplayer", "expand", "shade", "unshade", "close" (stroked)
     property string name: "play"
     property color color: Theme.textPrimary
     property real size: 24
 
     readonly property bool stroked: name === "repeat" || name === "shuffle"
+        || name === "miniplayer" || name === "expand" || name === "shade"
+        || name === "unshade" || name === "close"
 
     implicitWidth: size
     implicitHeight: size
@@ -48,6 +51,16 @@ Item {
                         return "M4 11 V9 A3 3 0 0 1 7 6 H18 M15 3 L18 6 L15 9 M20 13 V15 A3 3 0 0 1 17 18 H6 M9 21 L6 18 L9 15";
                     case "shuffle":
                         return "M3 7 H7 L16 17 H20 M17 14 L20 17 L17 20 M3 17 H7 L10 13.5 M13 10.5 L16 7 H20 M17 4 L20 7 L17 10";
+                    case "miniplayer":
+                        return "M3 5 H21 V19 H3 Z M12 11 H18 V16 H12 Z";
+                    case "expand":
+                        return "M4 5 H20 V19 H4 Z M4 9 H20";
+                    case "shade":
+                        return "M5 6 H19 M8 16 L12 12 L16 16";
+                    case "unshade":
+                        return "M5 6 H19 M8 12 L12 16 L16 12";
+                    case "close":
+                        return "M6 6 L18 18 M18 6 L6 18";
                     }
                     return "";
                 }

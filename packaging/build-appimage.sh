@@ -18,7 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="$(cd "$1" && pwd)"
 OUT_DIR="$(mkdir -p "$2" && cd "$2" && pwd)"
-VERSION="${3:-0.1.0}"
+VERSION="${3:-0.1.1}"
 
 LINUXDEPLOY="${LINUXDEPLOY:-linuxdeploy}"
 APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"

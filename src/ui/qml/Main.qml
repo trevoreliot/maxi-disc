@@ -47,11 +47,17 @@ ApplicationWindow {
     readonly property alias discordDialog: discord
     readonly property alias chrome: topChrome
     readonly property alias toast: toast
+    readonly property alias miniPlayer: miniPlayerWin
+    property bool miniPlayerOpen: false
+    property bool miniPlayerPositioned: false
 
     // Minimised or hidden: Playback stops analysing (Q3) and animating for nobody.
+    // While the compact mini-player is open and un-shaded, keep Playback.windowVisible true
+    // for its spectrum analyser while pausing Main's own hidden animations via `windowShown`.
     readonly property bool windowShown: visible && visibility !== Window.Minimized && visibility !== Window.Hidden
-    onWindowShownChanged: Playback.windowVisible = windowShown
-    Component.onCompleted: Playback.windowVisible = windowShown
+    readonly property bool anyAnalyzerVisible: windowShown || miniPlayerWin.deckVisible
+    onAnyAnalyzerVisibleChanged: Playback.windowVisible = anyAnalyzerVisible
+    Component.onCompleted: Playback.windowVisible = anyAnalyzerVisible
 
     width: 1280
     height: 800
@@ -96,6 +102,60 @@ ApplicationWindow {
     function toggleQueue() {
         queueOpen = !queueOpen;
         queueFocused = queueOpen;
+    }
+
+    // M17: swap cleanly between the main window and the compact floating mini-player.
+    // Always show the target window before hiding the old one so quitOnLastWindowClosed never fires.
+    function enterMiniPlayer() {
+        if (miniPlayerOpen) {
+            miniPlayerWin.raise();
+            miniPlayerWin.requestActivate();
+            return;
+        }
+        if (appContextMenu.opened)
+            appContextMenu.close();
+        if (topChrome.searchHasFocus)
+            topChrome.blurSearch();
+        if (!miniPlayerPositioned) {
+            miniPlayerWin.x = Math.max(0, root.x + root.width - miniPlayerWin.width - 24);
+            miniPlayerWin.y = Math.max(0, root.y + root.height - miniPlayerWin.height - 24);
+            miniPlayerPositioned = true;
+        }
+        miniPlayerOpen = true;
+        miniPlayerWin.show();
+        miniPlayerWin.raise();
+        miniPlayerWin.requestActivate();
+        root.hide();
+    }
+
+    function exitMiniPlayer() {
+        if (!miniPlayerOpen)
+            return;
+        miniPlayerOpen = false;
+        root.show();
+        root.raise();
+        root.requestActivate();
+        miniPlayerWin.hide();
+    }
+
+    function toggleMiniPlayer() {
+        if (miniPlayerOpen)
+            exitMiniPlayer();
+        else
+            enterMiniPlayer();
+    }
+
+    // MPRIS Raise: bring up whichever window is active (mini-player or main).
+    function raiseApp() {
+        if (miniPlayerOpen) {
+            miniPlayerWin.show();
+            miniPlayerWin.raise();
+            miniPlayerWin.requestActivate();
+        } else {
+            root.show();
+            root.raise();
+            root.requestActivate();
+        }
     }
 
     // A click in a pane gives it the keyboard (and takes it from the search field).
@@ -145,6 +205,8 @@ ApplicationWindow {
     function goToAlbum(albumId: int, info: var) {
         if (info.title === undefined)
             return;
+        if (miniPlayerOpen)
+            exitMiniPlayer();
         if (searching)
             topChrome.clearSearch();
         showScreen(Main.LibraryScreen);
@@ -226,6 +288,15 @@ ApplicationWindow {
         case KeyRouter.SendQueueToDevice:
             SendToDevice.sendQueue();
             return;
+        case KeyRouter.ToggleMiniPlayer:
+            toggleMiniPlayer();
+            return;
+        case KeyRouter.MountToggle:
+            if (currentScreen !== Main.ExportScreen) {
+                toggleMiniPlayer();
+                return;
+            }
+            break;
         }
 
         if (queueFocused) {
@@ -271,6 +342,7 @@ ApplicationWindow {
         onAddFolderRequested: folderDialog.open()
         onListenBrainzRequested: listenBrainz.open()
         onDiscordRequested: discord.open()
+        onMiniPlayerRequested: root.enterMiniPlayer()
         onSearchAccepted: {
             searchDebounce.stop();
             root.activeSearchText = searchText.trim();
@@ -349,8 +421,10 @@ ApplicationWindow {
 
         TransportBar {
             Layout.fillWidth: true
+            windowShown: root.windowShown && Playback.windowVisible
             onListenBrainzSetupRequested: listenBrainz.open()
             onDiscordSetupRequested: discord.open()
+            onMiniPlayerRequested: root.enterMiniPlayer()
         }
     }
 
@@ -552,6 +626,7 @@ ApplicationWindow {
                 id: visualizerScreen
                 searchText: root.activeSearchText
                 active: screens.screenActive && root.currentScreen === Main.VisualizerScreen
+                windowShown: root.windowShown && Playback.windowVisible
                 onAddFolderRequested: folderDialog.open()
                 onInteracted: root.paneClicked(false)
             }
@@ -596,5 +671,12 @@ ApplicationWindow {
         function onNotice(text: string, isError: bool) {
             toast.show(text, isError);
         }
+    }
+
+    MiniPlayerWindow {
+        id: miniPlayerWin
+        visible: false
+        onExpandRequested: root.exitMiniPlayer()
+        onCloseRequested: Qt.quit()
     }
 }

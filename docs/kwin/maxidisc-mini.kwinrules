@@ -1,0 +1,10 @@
+[MaxiDisc Mini-Player]
+Description=MaxiDisc Mini-Player (Keep Above)
+above=true
+aboverule=2
+title=MaxiDisc Mini
+titlematch=2
+types=1
+wmclass=music-md-manager
+wmclasscomplete=false
+wmclassmatch=2

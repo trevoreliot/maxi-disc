@@ -3,11 +3,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The MiniDisc player's side LCD (V3): a narrow window on the left edge, drawn upright here (the
-// player's side panel shears it into the oblique view). From the top: a two-bar level meter (the
-// analyser is mono: one bar for the bass, bands 0–9, one for mid and treble, 10–23; blank while
-// the analyser is off), the track number, and the readout, turned 90° to run along the edge:
-// elapsed, −remaining, or the title (which scrolls only while playing, shown and too long to fit).
+// The MiniDisc player's side OLED (V3 & M17): a narrow window on the left edge, drawn upright here
+// (the player's side panel shears it into the oblique view). From the top: a micro battery icon,
+// a two-bar amber level meter (the analyser is mono: one bar for the bass, bands 0–9, one for mid
+// and treble, 10–23; blank while the analyser is off), the track number, and the readout, turned
+// 90° to run along the edge: elapsed, −remaining, or the title (which scrolls only while playing,
+// shown and too long to fit).
 Rectangle {
     id: root
 
@@ -22,6 +23,7 @@ Rectangle {
     property string title
     property int displayMode: 0 // 0 elapsed, 1 remaining, 2 title
 
+    readonly property bool showBattery: height >= 100
     readonly property int segments: 10
     readonly property real low: bandLevel(0, 10)
     readonly property real high: bandLevel(10, 24)
@@ -56,13 +58,52 @@ Rectangle {
     radius: 2
     clip: true
 
+    // ---- micro battery icon at top of the OLED ----
+    Row {
+        visible: root.showBattery
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 4
+        spacing: 1
+        opacity: root.active ? 1.0 : 0.35
+
+        Rectangle {
+            width: 11
+            height: 6
+            radius: 1
+            color: "transparent"
+            border.width: 1
+            border.color: root.active ? Theme.mdLcdText : Theme.mdLcdDim
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 1.5
+                spacing: 1
+
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        width: 2
+                        height: parent.height
+                        color: root.active ? Theme.mdLcdMeter : Theme.mdLcdDim
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 1.5
+            height: 3
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.active ? Theme.mdLcdText : Theme.mdLcdDim
+        }
+    }
+
     // ---- the meter: two columns of segments, the bottom one first ----
     Row {
         id: meter
         objectName: "lcdMeter"
         visible: root.analyzerEnabled
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 4
+        y: root.showBattery ? 14 : 4
         spacing: 3
 
         Repeater {
@@ -79,8 +120,9 @@ Rectangle {
                         required property int index
                         readonly property int fromBottom: root.segments - 1 - index
                         width: Math.max(4, Math.round((root.width - 14) / 2))
-                        height: Math.max(2, Math.round(root.height * 0.32 / root.segments) - 1)
-                        color: fromBottom >= bar.lit ? Theme.mdLcdDim : fromBottom >= root.segments - 2 ? Theme.mdLcdPeak : Theme.mdLcdMeter
+                        height: Math.max(2, Math.round(root.height * 0.28 / root.segments) - 1)
+                        color: fromBottom >= bar.lit ? Theme.mdLcdDim
+                             : fromBottom >= root.segments - 2 ? Theme.mdLcdPeak : Theme.mdLcdMeter
                     }
                 }
             }
@@ -92,7 +134,7 @@ Rectangle {
         id: numberSlot
         anchors.left: parent.left
         anchors.right: parent.right
-        y: Math.round(root.height * 0.36)
+        y: Math.round(root.height * (root.showBattery ? 0.43 : 0.36))
         height: Math.round(root.height * 0.16)
 
         Text {

@@ -33,6 +33,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.1.1" date="2026-12-01">
+      <description>
+        <p>Compact floating portable MiniDisc mini-player with Winamp-style Windowshade mode, Obsidian &amp; Amber flagship MD player hardware styling, shuttle jog wheel track scrubbing, and KDE Wayland KWin window rule.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-29">
       <description>
         <p>First public release of MaxiDisc.</p>

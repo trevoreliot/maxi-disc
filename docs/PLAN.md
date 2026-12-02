@@ -7,9 +7,9 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 
 ## Scope
 
-**Shipped (v0.1.0)**
+**Shipped (v0.1.1)**
 - Library: watch folders, read/edit tags, browse by artist / album / genre / playlist, context-aware search, M3U import/export
-- Playback: FLAC, MP3, WAV, ALAC, AAC, Ogg/Opus; gapless; ReplayGain; queue; 24-band LED spectrum analyser; spinning MiniDisc transport bar
+- Playback: FLAC, MP3, WAV, ALAC, AAC, Ogg/Opus; gapless; ReplayGain; queue; 24-band LED spectrum analyser; spinning MiniDisc transport bar; compact floating portable MiniDisc mini-player (`m` / `Ctrl+M`) with Winamp-style Windowshade mode & KDE Wayland KWin rule
 - Artwork: embedded or folder art first, then MusicBrainz + Cover Art Archive lookup, saving both `cover.jpg` and embedded art
 - USB sync: UDisks2 detection, per-device profiles, MP3 V0 / 320 CBR transcode on sync, 500 px cover shrinking, incremental manifest mirror, `.m3u8` playlists, read-only on-device browser
 - MiniDisc: native NetMD via vendored `libnetmd` + `atracdenc` (SP, LP2, LP4), encode-while-uploading, disc/track/group titling, reorder, delete, wipe
@@ -60,7 +60,7 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 - Every playback/queue action goes through `PlaybackController` so UI, MPRIS, and external D-Bus
   clients stay in sync.
 
-## Shipped Milestones (v0.1.0)
+## Shipped Milestones (v0.1.0 – v0.1.1)
 
 - [x] **Phase 1: Foundation** — M0 skeleton, M1 GStreamer playback engine, M2 TagLib reader + SQLite migrations (v1–v7)
 - [x] **Phase 2: Library** — M3 scanner & watcher, M4 Library UI & FTS5 search, M5 queue / gapless / ReplayGain / M3U / MPRIS, M5b shell redesign & `KeyRouter` Vim navigation, M6 single/multi-track tag editor
@@ -72,6 +72,7 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 - [x] **Phase 6b: MD Visualizer** — V1 slipcase pile, V2 take out / flip / cartridge stage, V3 interactive 2.5D portable MD player
 - [x] **Phase 6c: MD Labels** — L1 PDF/preview engine & `lp` printer, L2 `4 MD Labels` screen, L3 cross-screen shortcuts & per-album styling
 - [x] **Release v0.1.0** — MaxiDisc branding, icon, `maxidisc` binary, `.desktop`/metainfo, CMake install rules, `CHANGELOG.md`, and GitHub Actions Linux x86_64 AppImage workflow
+- [x] **M17 Compact Mini-Player mode & Release v0.1.1** — Frameless transparent floating portable MiniDisc player (Obsidian & Amber flagship finish + shuttle jog wheel scrubbing) with 384 × 34 px Winamp-style Windowshade mode, `m` / `Ctrl+M` / transport button toggle, pause-when-hidden/shaded animations, and KDE Wayland KWin window rule (`docs/mini-player-kde.md`, `docs/kwin/maxidisc-mini.kwinrules`)
 
 *(Detailed specs for completed milestones live in `docs/plans/`, `docs/decisions/`, and `CHANGELOG.md`.)*
 
@@ -83,13 +84,6 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
   app-specific D-Bus interface (`org.musicmdmanager.*`) adds queue listing and library search →
   enqueue/play. User test: control playback and queue an album from Doom Emacs without touching the
   app window.
-- [ ] **M17 Compact Mini-Player mode** — Done when: a Winamp/MD-deck-inspired compact floating
-  mini-player view can be toggled from the main window (`m` key / transport button), showing track
-  info, transport controls, spinning MiniDisc, and LED spectrum meter in a frameless draggable
-  window (`Window.startSystemMove()`) with `Qt.WindowStaysOnTopHint` (X11) and a distinct window
-  title (`MaxiDisc Mini`) + documented KDE KWin window rule for Wayland "Keep Above Others" /
-  all-desktops pinning; animations pause when hidden/idle. User test: toggle mini-player on KDE
-  Wayland, drag and pin it with a KWin rule, control playback, and toggle back cleanly.
 - [ ] **M13 (Optional, deferred) netmd-js extras** — Port device-quirk fixes only if real hardware
   needs them.
 

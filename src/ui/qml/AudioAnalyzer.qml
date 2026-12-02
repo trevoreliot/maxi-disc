@@ -9,7 +9,8 @@ import QtQuick.Controls
 Rectangle {
     id: root
 
-    readonly property alias meter: meter
+    property bool shown: Playback.windowVisible
+    readonly property alias meter: spectrum
     readonly property alias ticking: ticker.running
 
     function openMenu(x: real, y: real) {
@@ -26,7 +27,7 @@ Rectangle {
     radius: Theme.radiusSmall
 
     SpectrumMeter {
-        id: meter
+        id: spectrum
         objectName: "spectrumMeter"
         anchors.fill: parent
         anchors.margins: Theme.spaceSM
@@ -41,16 +42,13 @@ Rectangle {
 
     FrameAnimation {
         id: ticker
-        running: meter.animating && Playback.windowVisible
-        onTriggered: meter.step(frameTime)
+        running: spectrum.animating && root.shown
+        onTriggered: spectrum.step(frameTime)
     }
     // Hidden mid-song: start from rest when shown again, not from bars frozen back then.
-    Connections {
-        target: Playback
-        function onWindowVisibleChanged() {
-            if (!Playback.windowVisible)
-                meter.reset();
-        }
+    onShownChanged: {
+        if (!shown)
+            spectrum.reset();
     }
 
     Label {

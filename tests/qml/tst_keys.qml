@@ -111,6 +111,7 @@ TestCase {
             { tag: "s", key: "s", action: KeyRouter.Skip },
             { tag: "r", key: "r", action: KeyRouter.Retry },
             { tag: "m", key: "m", action: KeyRouter.MountToggle },
+            { tag: "ctrl+m", key: Qt.Key_M, mods: Qt.ControlModifier, action: KeyRouter.ToggleMiniPlayer },
             { tag: "i", key: "i", action: KeyRouter.AddToDevice },
             { tag: "I", key: "I", action: KeyRouter.SendQueueToDevice },
             { tag: "M", key: "M", action: KeyRouter.CycleRecordMode },

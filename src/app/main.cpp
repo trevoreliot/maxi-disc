@@ -115,9 +115,11 @@ int main(int argc, char *argv[])
 
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         QObject::connect(&playback, &Playback::raiseRequested, window, [window] {
-            window->show();
-            window->raise();
-            window->requestActivate();
+            if (!QMetaObject::invokeMethod(window, "raiseApp")) {
+                window->show();
+                window->raise();
+                window->requestActivate();
+            }
         });
     }
 

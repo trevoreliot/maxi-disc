@@ -20,6 +20,7 @@ Item {
 
     property string searchText
     property bool active: false // this screen has keyboard focus
+    property bool windowShown: Playback.windowVisible
     property int level: VisualizerView.List
     // The pile's filter (0 = any), and the crumb back to the list.
     property int artistId: 0
@@ -480,7 +481,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.margins: Theme.spaceLG
         casePaneActive: root.active && root.caseFocused
-        animationsEnabled: root.visible && Playback.windowVisible
+        animationsEnabled: root.visible && root.windowShown
         onReturnCaseRequested: root.putBackCase(false)
         onExternalLoaded: {
             root.pending = null;

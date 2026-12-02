@@ -83,6 +83,7 @@ const std::array kKeyBindings{
     KeyBinding{Qt::Key_Right, Qt::ControlModifier, KeyRouter::NextTrack, Where::Outside},
     KeyBinding{Qt::Key_Menu, Qt::NoModifier, KeyRouter::ContextMenu, Where::Outside},
     KeyBinding{Qt::Key_F10, Qt::ShiftModifier, KeyRouter::ContextMenu, Where::Outside},
+    KeyBinding{Qt::Key_M, Qt::ControlModifier, KeyRouter::ToggleMiniPlayer, Where::Outside},
 };
 
 } // namespace

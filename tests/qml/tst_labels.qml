@@ -278,6 +278,8 @@ TestCase {
         // Quick "Find cover…" opens ArtworkFinderDialog for this library album.
         const artBtn = findChild(lv, "labelFindArtButton");
         verify(artBtn !== null && artBtn.visible);
+        // Wait for the newly-opened style drawer's ColumnLayout to finish polishing before clicking.
+        tryVerify(() => artBtn.y > 0 && artBtn.width > 0, 2000);
         mouseClick(artBtn);
         tryCompare(win.artworkFinderDialog, "opened", true, 3000);
         win.artworkFinderDialog.close();

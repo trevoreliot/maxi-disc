@@ -43,6 +43,7 @@ qt_add_qml_module(mmm_ui
         QtQuick
     QML_FILES
         qml/Main.qml
+        qml/MiniPlayerWindow.qml
         qml/TopChrome.qml
         qml/MainMenuView.qml
         qml/MenuTile.qml

@@ -20,6 +20,7 @@ ToolBar {
     signal addFolderRequested()
     signal listenBrainzRequested() // the ListenBrainz dialog (M14)
     signal discordRequested() // the Discord dialog (M15)
+    signal miniPlayerRequested() // compact mini-player (M17)
     signal searchAccepted() // Enter in the search field
 
     function focusSearch() {
@@ -138,6 +139,11 @@ ToolBar {
                     objectName: "discordMenuItem"
                     text: qsTr("Discord…")
                     onTriggered: root.discordRequested()
+                }
+                MenuItem {
+                    objectName: "miniPlayerMenuItem"
+                    text: qsTr("Compact mini-player (Ctrl+M)")
+                    onTriggered: root.miniPlayerRequested()
                 }
                 MenuSeparator {}
                 Menu {

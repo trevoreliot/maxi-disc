@@ -92,31 +92,60 @@ class Theme : public QObject
     Q_PROPERTY(QColor mdShutterDark MEMBER m_mdShutterDark CONSTANT FINAL)
     Q_PROPERTY(QColor mdShutterSlot MEMBER m_mdShutterSlot CONSTANT FINAL)
     Q_PROPERTY(QColor mdLabelRule MEMBER m_mdLabelRule CONSTANT FINAL)
-    // The MiniDisc player (V3): its lacquered body and glossy key bezel, the chrome seam, the bay under
-    // the lid and its spindle ring, the smoked lid (tint, sheen, edge), the dark side panel, round keys
-    // (face, rim), silver keys and the OPEN slide (light, dark), the printed key names; and the side LCD
-    // (window, frame, digits, meter segments lit / peak / unlit).
+    // The MiniDisc player (V3 & M17): Obsidian & Amber flagship Hi-MD hardware finish.
+    // Brushed magnesium body & lid frame, mirror-chrome seam rail, smoked glass window,
+    // glossy piano-black key bezel, domed keys, brushed aluminum rocker, glowing amber LEDs,
+    // silkscreen accents, and warm amber-orange side OLED display.
     Q_PROPERTY(QColor mdPlayerBody MEMBER m_mdPlayerBody CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerBodyTop MEMBER m_mdPlayerBodyTop CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerBodyBottom MEMBER m_mdPlayerBodyBottom CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerEdgeLight MEMBER m_mdPlayerEdgeLight CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerEdgeDark MEMBER m_mdPlayerEdgeDark CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerBezel MEMBER m_mdPlayerBezel CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerBezelLight MEMBER m_mdPlayerBezelLight CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerSeam MEMBER m_mdPlayerSeam CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerSeamMid MEMBER m_mdPlayerSeamMid CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerSeamDark MEMBER m_mdPlayerSeamDark CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerBay MEMBER m_mdPlayerBay CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerBayDetail MEMBER m_mdPlayerBayDetail CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerLidFrameTop MEMBER m_mdPlayerLidFrameTop CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerLidFrameMid MEMBER m_mdPlayerLidFrameMid CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerLidFrameBot MEMBER m_mdPlayerLidFrameBot CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerLidTint MEMBER m_mdPlayerLidTint CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerLidSheen MEMBER m_mdPlayerLidSheen CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerLidBorder MEMBER m_mdPlayerLidBorder CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerWindowRimDark MEMBER m_mdPlayerWindowRimDark CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerSide MEMBER m_mdPlayerSide CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerKey MEMBER m_mdPlayerKey CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerKeyHighlight MEMBER m_mdPlayerKeyHighlight CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerKeyRim MEMBER m_mdPlayerKeyRim CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerMetalLight MEMBER m_mdPlayerMetalLight CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerMetalMid MEMBER m_mdPlayerMetalMid CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerMetalDark MEMBER m_mdPlayerMetalDark CONSTANT FINAL)
     Q_PROPERTY(QColor mdPlayerLabel MEMBER m_mdPlayerLabel CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerBrandInk MEMBER m_mdPlayerBrandInk CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerAccentSilk MEMBER m_mdPlayerAccentSilk CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerLedGlow MEMBER m_mdPlayerLedGlow CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerLedCore MEMBER m_mdPlayerLedCore CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerPlayLed MEMBER m_mdPlayerPlayLed CONSTANT FINAL)
+    Q_PROPERTY(QColor mdPlayerJogAccent MEMBER m_mdPlayerJogAccent CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdBg MEMBER m_mdLcdBg CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdBorder MEMBER m_mdLcdBorder CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdText MEMBER m_mdLcdText CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdMeter MEMBER m_mdLcdMeter CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdPeak MEMBER m_mdLcdPeak CONSTANT FINAL)
     Q_PROPERTY(QColor mdLcdDim MEMBER m_mdLcdDim CONSTANT FINAL)
+    // Compact Mini-Player (M17): classic Winamp / MD-deck chassis, bevels, grip, LCD bay, buttons.
+    Q_PROPERTY(QColor miniChassis MEMBER m_miniChassis CONSTANT FINAL)
+    Q_PROPERTY(QColor miniTitlebar MEMBER m_miniTitlebar CONSTANT FINAL)
+    Q_PROPERTY(QColor miniBevelLight MEMBER m_miniBevelLight CONSTANT FINAL)
+    Q_PROPERTY(QColor miniBevelDark MEMBER m_miniBevelDark CONSTANT FINAL)
+    Q_PROPERTY(QColor miniLcdBg MEMBER m_miniLcdBg CONSTANT FINAL)
+    Q_PROPERTY(QColor miniLcdBorder MEMBER m_miniLcdBorder CONSTANT FINAL)
+    Q_PROPERTY(QColor miniButtonFace MEMBER m_miniButtonFace CONSTANT FINAL)
+    Q_PROPERTY(QColor miniButtonHover MEMBER m_miniButtonHover CONSTANT FINAL)
+    Q_PROPERTY(QColor miniButtonPressed MEMBER m_miniButtonPressed CONSTANT FINAL)
+    Q_PROPERTY(QColor miniLedOff MEMBER m_miniLedOff CONSTANT FINAL)
     // Spacing
     Q_PROPERTY(int spaceXS MEMBER m_spaceXS CONSTANT FINAL)
     Q_PROPERTY(int spaceSM MEMBER m_spaceSM CONSTANT FINAL)
@@ -202,27 +231,55 @@ private:
     QColor m_mdShutterDark{0x7C, 0x83, 0x8E};
     QColor m_mdShutterSlot{0x55, 0x5C, 0x67};
     QColor m_mdLabelRule{0x9F, 0xB6, 0xD6, 0x8C};
-    QColor m_mdPlayerBody{0x1A, 0x1E, 0x2A};
-    QColor m_mdPlayerBezel{0x10, 0x13, 0x1A};
-    QColor m_mdPlayerBezelLight{0x2C, 0x32, 0x42};
-    QColor m_mdPlayerSeam{0x8E, 0x96, 0xA6};
-    QColor m_mdPlayerBay{0x0B, 0x0D, 0x12};
+    QColor m_mdPlayerBody{0x1C, 0x20, 0x29};
+    QColor m_mdPlayerBodyTop{0x2F, 0x35, 0x43};
+    QColor m_mdPlayerBodyBottom{0x13, 0x16, 0x1D};
+    QColor m_mdPlayerEdgeLight{0x76, 0x80, 0x98};
+    QColor m_mdPlayerEdgeDark{0x09, 0x0B, 0x0F};
+    QColor m_mdPlayerBezel{0x11, 0x14, 0x1B};
+    QColor m_mdPlayerBezelLight{0x36, 0x3D, 0x4E};
+    QColor m_mdPlayerSeam{0xEE, 0xF2, 0xF7};
+    QColor m_mdPlayerSeamMid{0x9A, 0xA3, 0xB5};
+    QColor m_mdPlayerSeamDark{0x09, 0x0B, 0x0F};
+    QColor m_mdPlayerBay{0x0A, 0x0C, 0x10};
     QColor m_mdPlayerBayDetail{0x2B, 0x31, 0x3D};
-    QColor m_mdPlayerLidTint{0x14, 0x17, 0x20, 0xA6};
-    QColor m_mdPlayerLidSheen{0xFF, 0xFF, 0xFF, 0x22};
-    QColor m_mdPlayerLidBorder{0x5A, 0x63, 0x75};
-    QColor m_mdPlayerSide{0x0E, 0x11, 0x17};
-    QColor m_mdPlayerKey{0x22, 0x27, 0x31};
-    QColor m_mdPlayerKeyRim{0x5A, 0x62, 0x73};
-    QColor m_mdPlayerMetalLight{0xE2, 0xE5, 0xEA};
-    QColor m_mdPlayerMetalDark{0x8C, 0x93, 0x9E};
-    QColor m_mdPlayerLabel{0x9A, 0xA3, 0xB2};
-    QColor m_mdLcdBg{0x0E, 0x1A, 0x1F};
-    QColor m_mdLcdBorder{0x2C, 0x3A, 0x42};
-    QColor m_mdLcdText{0x86, 0xD6, 0xF2};
-    QColor m_mdLcdMeter{0x4F, 0xB4, 0xE0};
-    QColor m_mdLcdPeak{0xE0, 0x6B, 0x5B};
-    QColor m_mdLcdDim{0x1D, 0x2E, 0x36};
+    QColor m_mdPlayerLidFrameTop{0x33, 0x39, 0x48};
+    QColor m_mdPlayerLidFrameMid{0x1F, 0x24, 0x2F};
+    QColor m_mdPlayerLidFrameBot{0x15, 0x18, 0x21};
+    QColor m_mdPlayerLidTint{0x0D, 0x10, 0x17, 0x57};
+    QColor m_mdPlayerLidSheen{0xFF, 0xFF, 0xFF, 0x1C};
+    QColor m_mdPlayerLidBorder{0xD2, 0xDA, 0xE6};
+    QColor m_mdPlayerWindowRimDark{0x4B, 0x53, 0x64};
+    QColor m_mdPlayerSide{0x0D, 0x10, 0x16};
+    QColor m_mdPlayerKey{0x22, 0x27, 0x32};
+    QColor m_mdPlayerKeyHighlight{0x42, 0x4A, 0x5C};
+    QColor m_mdPlayerKeyRim{0x68, 0x72, 0x87};
+    QColor m_mdPlayerMetalLight{0xF0, 0xF3, 0xF7};
+    QColor m_mdPlayerMetalMid{0xB6, 0xBE, 0xCB};
+    QColor m_mdPlayerMetalDark{0x6E, 0x76, 0x85};
+    QColor m_mdPlayerLabel{0xA6, 0xB0, 0xC2};
+    QColor m_mdPlayerBrandInk{0xE4, 0xE9, 0xF2};
+    QColor m_mdPlayerAccentSilk{0xF2, 0x9A, 0x38};
+    QColor m_mdPlayerLedGlow{0xFF, 0x7B, 0x1C};
+    QColor m_mdPlayerLedCore{0xFF, 0xD8, 0x8A};
+    QColor m_mdPlayerPlayLed{0xFF, 0x96, 0x24};
+    QColor m_mdPlayerJogAccent{0xFF, 0x78, 0x24};
+    QColor m_mdLcdBg{0x0B, 0x0D, 0x11};
+    QColor m_mdLcdBorder{0x3D, 0x31, 0x22};
+    QColor m_mdLcdText{0xFF, 0xB7, 0x40};
+    QColor m_mdLcdMeter{0xF2, 0x9C, 0x2B};
+    QColor m_mdLcdPeak{0xFF, 0x56, 0x2E};
+    QColor m_mdLcdDim{0x26, 0x1E, 0x14};
+    QColor m_miniChassis{0x20, 0x24, 0x2D};
+    QColor m_miniTitlebar{0x17, 0x1A, 0x22};
+    QColor m_miniBevelLight{0x42, 0x49, 0x5A};
+    QColor m_miniBevelDark{0x0C, 0x0E, 0x13};
+    QColor m_miniLcdBg{0x0D, 0x0F, 0x14};
+    QColor m_miniLcdBorder{0x36, 0x3D, 0x4D};
+    QColor m_miniButtonFace{0x2B, 0x30, 0x3C};
+    QColor m_miniButtonHover{0x36, 0x3D, 0x4D};
+    QColor m_miniButtonPressed{0x14, 0x17, 0x1D};
+    QColor m_miniLedOff{0x3A, 0x30, 0x22};
     int m_spaceXS = 4;
     int m_spaceSM = 8;
     int m_spaceMD = 12;

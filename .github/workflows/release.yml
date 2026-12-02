@@ -199,7 +199,8 @@ jobs:
         run: |
           set -euo pipefail
           cp docs/udev/70-netmd.rules dist/70-netmd.rules
-          (cd dist && sha256sum "MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage" "70-netmd.rules" > SHA256SUMS.txt)
+          cp docs/kwin/maxidisc-mini.kwinrules dist/maxidisc-mini.kwinrules
+          (cd dist && sha256sum "MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage" "70-netmd.rules" "maxidisc-mini.kwinrules" > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - name: Upload AppImage build artifact
@@ -234,4 +235,5 @@ jobs:
           files: |
             dist/MaxiDisc-${{ steps.meta.outputs.version }}-x86_64.AppImage
             dist/70-netmd.rules
+            dist/maxidisc-mini.kwinrules
             dist/SHA256SUMS.txt

@@ -9,8 +9,11 @@ import QtQuick.Layouts
 Rectangle {
     id: root
 
+    property bool windowShown: Playback.windowVisible
+
     signal listenBrainzSetupRequested() // Main opens the ListenBrainz dialog
     signal discordSetupRequested() // ... and the Discord one
+    signal miniPlayerRequested() // M17: switch to the compact floating mini-player
 
     // Right-click on the cover or the title (Q2): the playing track's menu.
     function openNowPlayingMenu(item: Item, x: real, y: real) {
@@ -91,6 +94,23 @@ Rectangle {
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSmall
                 color: Theme.textSecondary
+            }
+            ToolButton {
+                id: miniPlayerButton
+                objectName: "miniPlayerButton"
+                implicitWidth: 26
+                implicitHeight: 22
+                focusPolicy: Qt.NoFocus
+                onClicked: root.miniPlayerRequested()
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Compact mini-player (m / Ctrl+M)")
+                contentItem: Glyph {
+                    anchors.centerIn: parent
+                    name: "miniplayer"
+                    size: 15
+                    color: miniPlayerButton.hovered ? Theme.accent : Theme.textSecondary
+                }
             }
         }
 
@@ -216,6 +236,7 @@ Rectangle {
                 Layout.fillHeight: true
                 Layout.minimumWidth: 160
                 Layout.margins: Theme.spaceSM
+                shown: root.windowShown
             }
 
             // The spinning MiniDisc (Q4): as tall as the analyser's box, beside it like one deck window.
@@ -225,6 +246,7 @@ Rectangle {
                 Layout.preferredHeight: 56
                 Layout.rightMargin: Theme.spaceSM
                 Layout.alignment: Qt.AlignVCenter
+                shown: root.windowShown
             }
 
             Rectangle {

@@ -5,6 +5,26 @@ All notable changes to MaxiDisc are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.1.1] - 2026-12-01
+
+Adds the **Compact Floating Mini-Player** (Issue #2 / M17), upgrades the portable MiniDisc player to a flagship **Obsidian & Amber** finish across both the mini-player and MD Visualizer, and turns the jog barrel into a live track-scrubbing shuttle wheel.
+
+### Added
+
+- **Compact Floating Mini-Player (`MaxiDisc Mini`)**
+  - Toggle from the main window via **`m`** (outside Export view), **`Ctrl+M`** (from any screen), the transport bar icon button, or **☰ → Compact mini-player**; swaps cleanly with the main window and restores via `Esc` / `m` / `Ctrl+M` or the Expand button (`×` quits).
+  - **Portable MiniDisc player mode:** floats the MD Visualizer's physical portable MD player on a frameless transparent draggable window (`Window.startSystemMove()`, `Qt.WindowStaysOnTopHint` on X11, distinct title `MaxiDisc Mini` with `transientParent: null` for independent KWin matching).
+  - **Winamp-style Windowshade mode:** double-click the lid, click the shade button, or press `s` to collapse to a 384 × 34 px single-row transport + LCD bar; animations and GStreamer spectrum analysis pause automatically whenever shaded, minimised, or hidden.
+  - **KDE Plasma Wayland support:** documented KWin Window Rule guide (`docs/mini-player-kde.md`) and ready-to-import `docs/kwin/maxidisc-mini.kwinrules` (also attached to GitHub Releases) to keep only the mini-player floating above other windows.
+- **Shuttle Jog Wheel Track Scrubbing**
+  - Scroll or vertically drag the knurled jog barrel on the portable MiniDisc player to seek (±5 s per notch, with live time preview on the side OLED and animated knurling); clicking top / middle / bottom triggers Previous / Play-Pause / Next.
+
+### Changed
+
+- **Obsidian & Amber Portable MD Player Finish** (`MdPlayer` & `MdSideLcd`)
+  - Upgraded the portable MiniDisc player in both `3 MD Visualizer` and the floating mini-player with a brushed magnesium lid frame, silver-beveled smoked-glass viewing window with glass glint, mirror-chrome seam rail, domed bezel keys, brushed-aluminum split rocker (`■` / `❚❚`) with live amber play LED, glowing amber status LED, warm amber-orange side OLED with micro battery icon, and `MAXIDISC` / `PCM / ATRAC DIGITAL` micro-silkscreen accents.
+- **MPRIS Raise** now raises whichever window is currently active (mini-player or main window).
+
 ## [0.1.0] - 2026-11-29
 
 First public release of **MaxiDisc** (Linux x86_64 AppImage & source build).
