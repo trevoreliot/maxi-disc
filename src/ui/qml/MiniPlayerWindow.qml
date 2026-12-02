@@ -37,9 +37,9 @@ ApplicationWindow {
     readonly property int shadeWidth: 384
     readonly property int shadeHeight: 34
 
-    // Expose inner widgets for tests.
+    // Expose inner widgets for tests (Qt 6.8 aliases allow at most two segments, so use a typed property for disc).
     readonly property alias player: mdPlayer
-    readonly property alias disc: mdPlayer.loadedCartridge.disc
+    readonly property SpinningDisc disc: mdPlayer.loadedCartridge.disc
     readonly property alias sideLcd: mdPlayer.lcd
 
     readonly property string marqueeLabel: !Playback.hasTrack ? qsTr("NOT PLAYING")
