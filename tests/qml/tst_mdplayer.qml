@@ -406,7 +406,7 @@ TestCase {
     function test_layouts() {
         const win = openAlbums();
         const deck = win.visualizerView.deckArea;
-        const sizes = [[1280, 800, false], [1280, 800, true], [960, 600, false], [960, 600, true]];
+        const sizes = [[1920, 1080, false], [1280, 800, false], [1280, 800, true], [960, 600, false], [960, 600, true]];
         for (const [w, h, queue] of sizes) {
             win.width = w;
             win.height = h;
@@ -421,7 +421,15 @@ TestCase {
             else
                 verify(c.x + c.width <= p.x, tag + "side-by-side cells overlap");
             verify(p.totalW <= p.width + 1 && p.totalH <= p.height + 1, tag + "player " + p.totalW + "×" + p.totalH + " in " + p.width + "×" + p.height);
+            verify(p.bodyH <= deck.maxPlayerBodyH, tag + "player bodyH " + p.bodyH);
             verify(c.caseH >= 120, tag + "case " + c.caseH);
+            if (w >= 1280 && !queue) {
+                verify(!deck.stacked, tag + "wide window lays out side by side");
+                verify(c.caseH >= 340, tag + "spacious slipcase " + c.caseH);
+                verify(c.back.spacious, tag + "spacious tracklist typography");
+            }
+            if (w === 960 && queue)
+                verify(deck.stacked, tag + "narrow slot falls back to stacked");
         }
         win.queueOpen = false;
     }

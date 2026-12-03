@@ -4,16 +4,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// The MD Visualizer's right side (V3, docs/plans/v3-visualizer-playerItem.md): the case area
-// (MdCaseStage) above the player (MdPlayer), side by side in a short window, and the cartridge
-// that travels between them. Insert: the cartridge slides out of the case, flies to the player while
-// its lid opens, drops in (playback starts as it lands) and the lid shuts. Eject: playback stops,
-// the lid opens, the cartridge lifts out and flies back into its case (the lid shutting behind it),
-// and VisualizerView puts the case back in the pile. One NumberAnimation steps through the phases
-// (as in MdCaseStage); with animations off every step completes at once; finishAnimation()
-// completes the running sequence. The player mirrors Playback (the user's rule: the visualizer
-// shows what the library is playing): a disc stays in while the playing track is one of its own;
-// anything else playing is shown as that album's disc, at once.
+// The MD Visualizer's right side (V3, docs/plans/v3-visualizer-player.md): the case area
+// (MdCaseStage) beside the player (MdPlayer) whenever wide enough (stacked only in a narrow slot),
+// and the cartridge that travels between them. Insert: the cartridge slides out of the case, flies
+// to the player while its lid opens, drops in (playback starts as it lands) and the lid shuts.
+// Eject: playback stops, the lid opens, the cartridge lifts out and flies back into its case (the
+// lid shutting behind it), and VisualizerView puts the case back in the pile. One NumberAnimation
+// steps through the phases (as in MdCaseStage); with animations off every step completes at once;
+// finishAnimation() completes the running sequence. The player mirrors Playback (the user's rule:
+// the visualizer shows what the library is playing): a disc stays in while the playing track is one
+// of its own; anything else playing is shown as that album's disc, at once.
 Item {
     id: root
 
@@ -51,8 +51,16 @@ Item {
                                      || phase === MdDeck.FlyingBack || phase === MdDeck.ReturningCase
     readonly property bool flying: phase === MdDeck.FlyingIn || phase === MdDeck.DroppingIn
                                    || phase === MdDeck.LiftingOut || phase === MdDeck.FlyingBack
-    readonly property bool stacked: height >= 500 || width < 520
-    readonly property int gap: Theme.spaceMD
+    // Side-by-side whenever wide enough so the slipcase gets full vertical headroom while the
+    // player keeps its steady size; stacked only in a narrow slot (e.g., 960×600 with Queue open).
+    readonly property bool stacked: width < 560
+    readonly property int gap: stacked ? Theme.spaceMD : Theme.spaceLG
+    // On wide windows (1440p / 1080p), keep the slipcase and player comfortably grouped.
+    readonly property int contentW: stacked ? width : Math.min(width, 960)
+    readonly property int contentX: stacked ? 0 : Math.round((width - contentW) / 2)
+    readonly property int playerColW: stacked ? width : Math.min(Math.round((contentW - gap) * 0.44), 350)
+    readonly property int stageColW: stacked ? width : contentW - gap - playerColW
+    readonly property int maxPlayerBodyH: 256
     readonly property alias caseStage: stageItem
     readonly property alias player: playerItem
     readonly property alias flyingCartridge: flyCart
@@ -335,8 +343,9 @@ Item {
         id: stageItem
         objectName: "caseStage"
         z: 1 // the case flies over the player's cell
-        width: root.stacked ? root.width : Math.round((root.width - root.gap) / 2)
-        height: root.stacked ? Math.round((root.height - root.gap) * 0.52) : root.height
+        x: root.contentX
+        width: root.stageColW
+        height: root.stacked ? Math.round((root.height - root.gap) * 0.56) : root.height
         paneActive: root.casePaneActive
         animationsEnabled: root.animationsEnabled
         controlsShown: !root.animating
@@ -345,14 +354,14 @@ Item {
     MdPlayer {
         id: playerItem
         objectName: "player"
-        x: root.stacked ? 0 : stageItem.width + root.gap
+        x: root.stacked ? 0 : root.contentX + stageItem.width + root.gap
         y: root.stacked ? stageItem.height + root.gap : 0
-        width: root.stacked ? root.width : root.width - stageItem.width - root.gap
+        width: root.playerColW
         height: root.stacked ? root.height - stageItem.height - root.gap : root.height
-        // At the case's scale (its cartridge the same size in both), as far as the cell allows.
-        bodyH: Math.max(60, Math.min(Math.round(stageItem.caseH * 1.12),
-                                     Math.floor((height - 2 * Theme.spaceSM) / 1.1),
-                                     Math.floor((width - 2 * Theme.spaceSM) / 1.19)))
+        // Steady comfortable scale, decoupled from the larger slipcase (flyCart interpolates sizes).
+        bodyH: Math.max(60, Math.min(root.maxPlayerBodyH,
+                                     Math.floor((height - 2 * Theme.spaceSM) / 1.12),
+                                     Math.floor((width - 2 * Theme.spaceSM) / 1.21)))
         disc: root.disc
         discVisible: root.loaded || root.phase === MdDeck.ClosingLid || root.phase === MdDeck.OpeningLid
         lidOpen: root.lid
@@ -386,8 +395,8 @@ Item {
         objectName: "flyingCartridge"
         z: 0.5
         visible: root.flying
-        width: Math.max(1, playerItem.cartW)
-        height: Math.max(1, playerItem.cartH)
+        width: Math.max(1, Math.max(playerItem.cartW, Math.round(stageItem.caseW * 0.92)))
+        height: Math.max(1, Math.max(playerItem.cartH, Math.round(stageItem.caseH * 0.92)))
         readonly property bool travelling: (root.phase === MdDeck.FlyingIn || root.phase === MdDeck.FlyingBack) && !root.fadingOut
         readonly property real fx: root.flyFrom.x + (root.flyTo.x - root.flyFrom.x) * root.fly
                                    + (root.stacked && travelling ? Math.sin(root.fly * Math.PI) * stageItem.caseW * 0.8 : 0)

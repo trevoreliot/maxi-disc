@@ -39,6 +39,9 @@ Item {
         return h > 0 ? h + ":" + (m < 10 ? "0" : "") + m + ":" + ss : m + ":" + ss;
     }
 
+    readonly property bool spacious: height >= 280
+    readonly property int rowHeight: spacious ? 28 : 24
+    readonly property int hPad: spacious ? Theme.spaceMD : Theme.spaceSM
     readonly property color ink: mix ? Theme.mdLabelInk : Theme.textPrimary
     readonly property color inkMuted: mix ? Theme.mdLabelInk : Theme.textSecondary
 
@@ -53,17 +56,17 @@ Item {
     Rectangle {
         id: insert
         anchors.fill: parent
-        anchors.margins: 5
+        anchors.margins: root.spacious ? 6 : 5
         color: root.mix ? Theme.mdLabelPaper : Theme.mdBackInsertBg
         clip: true
 
-        Repeater { // a mix disc's ruled paper
-            model: root.mix ? Math.max(0, Math.floor(insert.height / 18)) : 0
+        Repeater { // a mix disc's ruled paper, aligned to the track rows
+            model: root.mix ? Math.max(0, Math.floor((insert.height - trackList.y) / root.rowHeight)) : 0
             Rectangle {
                 required property int index
-                x: Theme.spaceSM
-                width: insert.width - 2 * Theme.spaceSM
-                y: 18 * (index + 1)
+                x: root.hPad
+                width: insert.width - 2 * root.hPad
+                y: trackList.y + root.rowHeight * (index + 1)
                 height: 1
                 color: Theme.mdLabelRule
             }
@@ -73,7 +76,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 3
+            height: root.spacious ? 4 : 3
             color: root.mix ? Theme.mdBlankColor(root.caseId) : root.caseColor
         }
 
@@ -82,7 +85,9 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: band.bottom
-            anchors.margins: Theme.spaceSM
+            anchors.leftMargin: root.hPad
+            anchors.rightMargin: root.hPad
+            anchors.topMargin: root.hPad
             spacing: Theme.spaceSM
 
             Label {
@@ -90,6 +95,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.title
                 elide: Text.ElideRight
+                font.pixelSize: root.spacious ? Theme.fontHeading : Theme.fontBody
                 font.bold: !root.mix
                 font.italic: root.mix
                 color: root.ink
@@ -97,9 +103,21 @@ Item {
             Label {
                 visible: root.trackModel !== null && root.trackModel.count > 0
                 text: root.trackModel ? root.formatTime(root.trackModel.totalDurationMs) : ""
-                font.pixelSize: Theme.fontSmall
+                font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                 color: root.inkMuted
             }
+        }
+
+        Rectangle {
+            id: headerDivider
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: headerRow.bottom
+            anchors.leftMargin: root.hPad
+            anchors.rightMargin: root.hPad
+            anchors.topMargin: root.spacious ? Theme.spaceSM : Theme.spaceXS
+            height: 1
+            color: root.mix ? Theme.mdLabelRule : Theme.borderSubtle
         }
 
         ListView {
@@ -107,7 +125,7 @@ Item {
             objectName: "backTracks"
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: headerRow.bottom
+            anchors.top: headerDivider.bottom
             anchors.bottom: parent.bottom
             anchors.topMargin: Theme.spaceXS
             anchors.bottomMargin: Theme.spaceXS
@@ -116,14 +134,18 @@ Item {
             model: root.showRows ? root.trackModel : null
             currentIndex: root.currentIndex
             highlightFollowsCurrentItem: false
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+            }
             section.property: root.trackModel && root.trackModel.discCount > 1 && !root.mix ? "discNumber" : ""
             section.delegate: Label {
                 required property string section
                 width: trackList.width
-                leftPadding: Theme.spaceSM
-                topPadding: 2
+                leftPadding: root.hPad
+                topPadding: root.spacious ? Theme.spaceXS : 2
+                bottomPadding: root.spacious ? 2 : 0
                 text: qsTr("Disc %1").arg(section)
-                font.pixelSize: Theme.fontMicro
+                font.pixelSize: root.spacious ? Theme.fontSmall : Theme.fontMicro
                 font.bold: true
                 color: root.inkMuted
             }
@@ -137,27 +159,27 @@ Item {
                 required property string duration
 
                 width: trackList.width
-                height: 24
+                height: root.rowHeight
 
                 Rectangle {
                     anchors.fill: parent
-                    anchors.leftMargin: 2
-                    anchors.rightMargin: 2
-                    radius: 2
+                    anchors.leftMargin: root.spacious ? 4 : 2
+                    anchors.rightMargin: root.spacious ? 4 : 2
+                    radius: root.spacious ? 3 : 2
                     visible: row.index === root.currentIndex
                     color: root.active ? Theme.rowActiveFocused : Theme.rowSelected
                 }
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Theme.spaceSM
-                    anchors.rightMargin: Theme.spaceSM
+                    anchors.leftMargin: root.hPad
+                    anchors.rightMargin: root.hPad
                     spacing: Theme.spaceSM
 
                     Label {
-                        Layout.preferredWidth: 20
+                        Layout.preferredWidth: root.spacious ? 24 : 20
                         horizontalAlignment: Text.AlignRight
                         text: root.mix || row.trackNumber <= 0 ? row.index + 1 : row.trackNumber
-                        font.pixelSize: Theme.fontSmall
+                        font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                         color: root.inkMuted
                     }
                     Label {
@@ -165,14 +187,14 @@ Item {
                         Layout.fillWidth: true
                         text: root.mix && row.artist !== "" ? row.title + " – " + row.artist : row.title
                         elide: Text.ElideRight
-                        font.pixelSize: Theme.fontSmall
+                        font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                         font.italic: root.mix
                         color: root.ink
                     }
                     Label {
                         objectName: "trackDuration"
                         text: row.duration
-                        font.pixelSize: Theme.fontSmall
+                        font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                         color: root.inkMuted
                     }
                 }

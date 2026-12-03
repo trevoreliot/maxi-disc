@@ -20,6 +20,8 @@ Item {
     property int trackCount: 0
     property string coverUrl
     property color caseColor: Theme.spineDefault
+    readonly property bool spacious: height >= 280
+    readonly property int ruleStep: spacious ? 24 : 18
 
     Rectangle { // the clear sleeve
         anchors.fill: parent
@@ -32,7 +34,7 @@ Item {
     Item {
         id: insert
         anchors.fill: parent
-        anchors.margins: 5
+        anchors.margins: root.spacious ? 6 : 5
         clip: true
 
         // ---- album ----
@@ -77,8 +79,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: Theme.spaceSM
-            spacing: 0
+            anchors.margins: root.spacious ? Theme.spaceMD : Theme.spaceSM
+            spacing: root.spacious ? 2 : 0
 
             Label {
                 objectName: "frontTitle"
@@ -86,7 +88,7 @@ Item {
                 text: root.title
                 elide: Text.ElideRight
                 font.bold: true
-                font.pixelSize: Theme.fontHeading
+                font.pixelSize: root.spacious ? Theme.fontTitle : Theme.fontHeading
                 color: Theme.textPrimary
             }
             Label {
@@ -94,7 +96,7 @@ Item {
                 visible: text !== ""
                 text: root.year > 0 ? (root.artist !== "" ? root.artist + " · " + root.year : String(root.year)) : root.artist
                 elide: Text.ElideRight
-                font.pixelSize: Theme.fontSmall
+                font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                 color: Theme.textSecondary
             }
         }
@@ -115,12 +117,12 @@ Item {
                 color: Theme.mdBlankColor(root.caseId)
             }
             Repeater {
-                model: Math.max(0, Math.floor((paper.height - header.height) / 18))
+                model: Math.max(0, Math.floor((paper.height - header.height) / root.ruleStep))
                 Rectangle {
                     required property int index
-                    x: Theme.spaceSM
-                    width: paper.width - 2 * Theme.spaceSM
-                    y: header.height + 18 * (index + 1)
+                    x: root.spacious ? Theme.spaceMD : Theme.spaceSM
+                    width: paper.width - 2 * (root.spacious ? Theme.spaceMD : Theme.spaceSM)
+                    y: header.height + root.ruleStep * (index + 1)
                     height: 1
                     color: Theme.mdLabelRule
                 }
@@ -129,7 +131,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: header.bottom
-                anchors.margins: Theme.spaceMD
+                anchors.margins: root.spacious ? Theme.spaceLG : Theme.spaceMD
                 spacing: Theme.spaceXS
 
                 Label {
@@ -140,14 +142,14 @@ Item {
                     maximumLineCount: 3
                     elide: Text.ElideRight
                     font.italic: true
-                    font.pixelSize: Theme.fontTitle
+                    font.pixelSize: root.spacious ? Theme.fontDisplay : Theme.fontTitle
                     color: Theme.mdLabelInk
                 }
                 Label {
                     Layout.fillWidth: true
                     text: root.trackCount === 1 ? qsTr("1 track") : qsTr("%1 tracks").arg(root.trackCount)
                     font.italic: true
-                    font.pixelSize: Theme.fontSmall
+                    font.pixelSize: root.spacious ? Theme.fontBody : Theme.fontSmall
                     color: Theme.mdLabelInk
                 }
             }

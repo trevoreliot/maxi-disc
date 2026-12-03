@@ -67,7 +67,7 @@ Item {
     readonly property int underH: Math.min(Math.floor((height - 3 * margin - buttonsRowHeight) / 1.34),
                                            Math.floor((width - 2 * margin) / 0.95))
     readonly property bool buttonsBeside: sideH >= underH
-    readonly property int caseH: Math.max(120, Math.min(340, Math.max(sideH, underH)))
+    readonly property int caseH: Math.max(120, Math.min(440, Math.max(sideH, underH)))
     readonly property int caseW: Math.round(caseH * 0.95)
     readonly property int peek: Math.round(caseH * 0.34)
     readonly property int caseX: buttonsBeside ? Math.round((width - caseW - margin - buttonsWidth) / 2)
@@ -499,10 +499,13 @@ Item {
 
     GridLayout { // Play / Flip / Put back (full case); Flip / Eject (empty case)
         id: buttons
+        readonly property int underWidth: Math.min(root.width - 2 * root.margin,
+                                                   Math.max(root.caseW, implicitWidth))
         visible: (root.settled || root.flipping) && root.controlsShown // not while anything flies
-        x: root.buttonsBeside ? root.caseX + root.caseW + root.margin : root.caseX
+        x: root.buttonsBeside ? root.caseX + root.caseW + root.margin
+                              : Math.round(root.caseX + (root.caseW - underWidth) / 2)
         y: root.buttonsBeside ? root.caseY + root.caseH - height : root.caseY + root.caseH + root.margin
-        width: root.buttonsBeside ? root.buttonsWidth : root.caseW
+        width: root.buttonsBeside ? root.buttonsWidth : underWidth
         columns: root.buttonsBeside ? 1 : 3
         rowSpacing: Theme.spaceXS
         columnSpacing: Theme.spaceXS
