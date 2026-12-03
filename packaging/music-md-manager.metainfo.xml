@@ -33,6 +33,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.1.2" date="2026-12-02">
+      <description>
+        <p>Enlarged MD Visualizer slipcase and tracklist in a side-by-side deck layout on wide windows while keeping the portable MiniDisc player at a steady compact scale, with improved tracklist typography, mix-disc rule alignment, and non-clipping action buttons.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-01">
       <description>
         <p>Compact floating portable MiniDisc mini-player with Winamp-style Windowshade mode, Obsidian &amp; Amber flagship MD player hardware styling, shuttle jog wheel track scrubbing, and KDE Wayland KWin window rule.</p>

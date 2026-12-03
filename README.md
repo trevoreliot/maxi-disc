@@ -20,8 +20,8 @@ A keyboard-first Linux desktop music library manager for lossless collections, U
 Self-contained Linux AppImages (bundling Qt 6, GStreamer audio plugins, and `atracdenc`) are published on [GitHub Releases](https://github.com/trevoreliot/maxi-disc/releases):
 
 ```sh
-chmod +x MaxiDisc-0.1.1-x86_64.AppImage
-./MaxiDisc-0.1.1-x86_64.AppImage
+chmod +x MaxiDisc-0.1.2-x86_64.AppImage
+./MaxiDisc-0.1.2-x86_64.AppImage
 ```
 
 Verify the download with the release's `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`).

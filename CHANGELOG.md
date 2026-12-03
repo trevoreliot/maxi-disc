@@ -5,6 +5,17 @@ All notable changes to MaxiDisc are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.1.2] - 2026-12-02
+
+Refines the **3 MD Visualizer** deck layout so the MiniDisc slipcase and tracklist make better use of widescreen space while keeping the virtual portable MiniDisc player compact.
+
+### Changed
+
+- **Enlarged MD Visualizer Slipcase & Tracklist** (`MdDeck`, `MdCaseStage`, `MdCaseFront`, `MdCaseBack`)
+  - Lays out the slipcase stage and virtual MiniDisc player side by side whenever the deck is wide enough (falling back to stacked only in narrow slots such as `960×600` with Queue open), grouped cleanly on wide 1080p/1440p displays.
+  - Raised the slipcase size ceiling to 440 px while capping the portable MD player at its steady scale (`bodyH ≤ 256 px`), with smooth cartridge size interpolation during insert/eject flight.
+  - Upgraded spacious slipcase front/back typography (15 px heading, 13 px tracklist rows, 28 px row height, header divider, as-needed vertical scrollbar, and track-aligned ruled paper lines on mix discs) and prevented action button truncation on narrow windows.
+
 ## [0.1.1] - 2026-12-01
 
 Adds the **Compact Floating Mini-Player** (Issue #2 / M17), upgrades the portable MiniDisc player to a flagship **Obsidian & Amber** finish across both the mini-player and MD Visualizer, and turns the jog barrel into a live track-scrubbing shuttle wheel.

@@ -7,7 +7,7 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 
 ## Scope
 
-**Shipped (v0.1.1)**
+**Shipped (v0.1.2)**
 - Library: watch folders, read/edit tags, browse by artist / album / genre / playlist, context-aware search, M3U import/export
 - Playback: FLAC, MP3, WAV, ALAC, AAC, Ogg/Opus; gapless; ReplayGain; queue; 24-band LED spectrum analyser; spinning MiniDisc transport bar; compact floating portable MiniDisc mini-player (`m` / `Ctrl+M`) with Winamp-style Windowshade mode & KDE Wayland KWin rule
 - Artwork: embedded or folder art first, then MusicBrainz + Cover Art Archive lookup, saving both `cover.jpg` and embedded art
@@ -60,7 +60,7 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 - Every playback/queue action goes through `PlaybackController` so UI, MPRIS, and external D-Bus
   clients stay in sync.
 
-## Shipped Milestones (v0.1.0 – v0.1.1)
+## Shipped Milestones (v0.1.0 – v0.1.2)
 
 - [x] **Phase 1: Foundation** — M0 skeleton, M1 GStreamer playback engine, M2 TagLib reader + SQLite migrations (v1–v7)
 - [x] **Phase 2: Library** — M3 scanner & watcher, M4 Library UI & FTS5 search, M5 queue / gapless / ReplayGain / M3U / MPRIS, M5b shell redesign & `KeyRouter` Vim navigation, M6 single/multi-track tag editor
