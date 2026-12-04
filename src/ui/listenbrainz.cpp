@@ -20,10 +20,48 @@ ListenBrainz::ListenBrainz(Options options, QObject *parent)
     s_instance = this;
     if (!m_options.openUrl)
         m_options.openUrl = [](const QUrl &url) { QDesktopServices::openUrl(url); };
-    // The token's store: the keyring, or pass without one (QSettings secrets/backend overrides).
-    if (!m_options.secrets) {
-        const QString preference = m_options.persistSettings ? QSettings().value(QStringLiteral("secrets/backend")).toString() : QString();
-        m_options.secrets = mmm::makeDefaultSecretStore(mmm::parseSecretBackendPreference(preference));
+    // The token's store: injected probe (tests), fixed store (tests), or the real system probe
+    // with QSettings secrets/backend (overridden by MMM_SECRET_BACKEND if set).
+    if (m_options.secretStoreProbe) {
+        m_probe = *m_options.secretStoreProbe;
+        if (m_options.persistSettings) {
+            const QString preference = QSettings().value(QStringLiteral("secrets/backend")).toString();
+            m_secretPreference = mmm::parseSecretBackendPreference(preference);
+        }
+        m_keyringAvailable = m_probe.keyringAvailable ? m_probe.keyringAvailable() : false;
+        m_passAvailable = m_probe.passAvailable ? m_probe.passAvailable() : false;
+        if (!m_options.secrets)
+            m_options.secrets = mmm::chooseSecretStore(m_secretPreference, m_probe);
+    } else if (m_options.secrets) {
+        const auto fixed = m_options.secrets;
+        m_probe.keyringAvailable = [fixed] { return fixed->backend() == mmm::SecretBackend::Keyring; };
+        m_probe.passAvailable = [fixed] { return fixed->backend() == mmm::SecretBackend::Pass; };
+        m_probe.makeKeyring = [fixed] { return fixed; };
+        m_probe.makePass = [fixed] { return fixed; };
+        m_probe.makeMemory = [] { return std::make_shared<mmm::MemorySecretStore>(); };
+        m_keyringAvailable = fixed->backend() == mmm::SecretBackend::Keyring;
+        m_passAvailable = fixed->backend() == mmm::SecretBackend::Pass;
+        switch (fixed->backend()) {
+        case mmm::SecretBackend::Keyring:
+            m_secretPreference = mmm::SecretBackendPreference::Keyring;
+            break;
+        case mmm::SecretBackend::Pass:
+            m_secretPreference = mmm::SecretBackendPreference::Pass;
+            break;
+        case mmm::SecretBackend::Memory:
+            m_secretPreference = mmm::SecretBackendPreference::Memory;
+            break;
+        }
+    } else {
+        m_probe = mmm::defaultSecretStoreProbe();
+        if (const auto env = mmm::secretBackendEnvOverride()) {
+            m_secretPreference = *env;
+            m_secretBackendOverridden = true;
+        } else if (m_options.persistSettings) {
+            const QString preference = QSettings().value(QStringLiteral("secrets/backend")).toString();
+            m_secretPreference = mmm::parseSecretBackendPreference(preference);
+        }
+        m_options.secrets = mmm::chooseSecretStore(m_secretPreference, m_probe);
     }
     mmm::Scrobbler::Options so;
     so.databasePath = m_options.databasePath;
@@ -70,8 +108,10 @@ ListenBrainz::ListenBrainz(Options options, QObject *parent)
 
     if (m_options.persistSettings) {
         QSettings settings;
-        m_s->restore(settings.value(QStringLiteral("listenbrainz/user")).toString(),
-                     settings.value(QStringLiteral("listenbrainz/enabled"), false).toBool());
+        const QString user = settings.value(QStringLiteral("listenbrainz/user")).toString();
+        const bool enabled = settings.value(QStringLiteral("listenbrainz/enabled"), false).toBool();
+        if (!user.isEmpty() && m_secretPreference != mmm::SecretBackendPreference::Memory)
+            m_s->restore(user, enabled);
     }
 }
 
@@ -99,8 +139,13 @@ void ListenBrainz::save()
     if (!m_options.persistSettings)
         return;
     QSettings settings;
-    settings.setValue(QStringLiteral("listenbrainz/user"), m_s->user());
-    settings.setValue(QStringLiteral("listenbrainz/enabled"), m_s->isEnabled());
+    if (!m_secretBackendOverridden)
+        settings.setValue(QStringLiteral("secrets/backend"), mmm::secretBackendPreferenceName(m_secretPreference));
+    // Session-only doesn't keep the token across restarts, so don't leave a user behind that would
+    // look expired on next launch.
+    const bool persistent = m_secretPreference != mmm::SecretBackendPreference::Memory;
+    settings.setValue(QStringLiteral("listenbrainz/user"), persistent ? m_s->user() : QString());
+    settings.setValue(QStringLiteral("listenbrainz/enabled"), persistent ? m_s->isEnabled() : false);
 }
 
 QString ListenBrainz::state() const
@@ -108,6 +153,10 @@ QString ListenBrainz::state() const
     switch (m_s->account()) {
     case mmm::Scrobbler::Account::Disconnected:
         return QStringLiteral("disconnected");
+    case mmm::Scrobbler::Account::Unlocking:
+        return QStringLiteral("unlocking");
+    case mmm::Scrobbler::Account::Locked:
+        return QStringLiteral("locked");
     case mmm::Scrobbler::Account::Checking:
         return QStringLiteral("checking");
     case mmm::Scrobbler::Account::Connected:
@@ -121,9 +170,12 @@ QString ListenBrainz::state() const
 QString ListenBrainz::errorText() const
 {
     if (!m_s->keyringError().isEmpty()) {
-        return m_options.secrets->backend() == mmm::SecretBackend::Pass
-            ? QStringLiteral("Can't use pass: %1").arg(m_s->keyringError())
-            : QStringLiteral("The keyring can't be used: %1").arg(m_s->keyringError());
+        const auto backend = m_s->secretStore()->backend();
+        if (backend == mmm::SecretBackend::Pass)
+            return QStringLiteral("Can't use pass: %1").arg(m_s->keyringError());
+        if (backend == mmm::SecretBackend::Keyring)
+            return QStringLiteral("The keyring can't be used: %1").arg(m_s->keyringError());
+        return m_s->keyringError();
     }
     return m_s->lastError();
 }
@@ -139,9 +191,18 @@ QString ListenBrainz::statusText() const
         if (n == 0)
             return QStringLiteral("Up to date");
         return m_s->isRetrying() ? waiting + QStringLiteral(": retrying automatically") : waiting;
+    case mmm::Scrobbler::Account::Unlocking:
+        return n > 0 ? QStringLiteral("Unlocking saved token… (%1)").arg(waiting)
+                     : QStringLiteral("Unlocking saved token…");
+    case mmm::Scrobbler::Account::Locked:
+        return n > 0 ? QStringLiteral("Saved token is locked (%1)").arg(waiting)
+                     : QString();
     case mmm::Scrobbler::Account::Expired:
-        return n > 0 ? QStringLiteral("The token stopped working: connect again (%1)").arg(waiting)
-                     : QStringLiteral("The token stopped working: connect again");
+        if (m_s->tokenRejected())
+            return n > 0 ? QStringLiteral("The token stopped working: connect again (%1)").arg(waiting)
+                         : QStringLiteral("The token stopped working: connect again");
+        return n > 0 ? QStringLiteral("No saved token found (%1)").arg(waiting)
+                     : QString();
     default:
         return n > 0 ? waiting : QString();
     }
@@ -157,8 +218,14 @@ QString ListenBrainz::toolTip() const
             t += QStringLiteral(", %1 waiting").arg(n);
         return t;
     }
+    case mmm::Scrobbler::Account::Unlocking:
+        return QStringLiteral("ListenBrainz: unlocking saved token…");
+    case mmm::Scrobbler::Account::Locked:
+        return QStringLiteral("ListenBrainz: token locked (%1). Click to unlock or change storage").arg(m_s->user());
     case mmm::Scrobbler::Account::Expired:
-        return QStringLiteral("ListenBrainz: the token stopped working. Click to connect again");
+        return m_s->tokenRejected()
+            ? QStringLiteral("ListenBrainz: the token stopped working. Click to connect again")
+            : QStringLiteral("ListenBrainz: saved token not found. Click to set up");
     case mmm::Scrobbler::Account::Disconnected:
         return QStringLiteral("ListenBrainz: not connected. Click to set up");
     case mmm::Scrobbler::Account::Checking:
@@ -167,12 +234,84 @@ QString ListenBrainz::toolTip() const
     return {};
 }
 
+bool ListenBrainz::canUnlock() const
+{
+    if (m_secretPreference == mmm::SecretBackendPreference::Memory)
+        return false;
+    return m_s->account() == mmm::Scrobbler::Account::Locked && !m_s->user().isEmpty();
+}
+
+QString ListenBrainz::unlockButtonText() const
+{
+    const auto active = m_s->secretStore()->backend();
+    if (m_secretPreference == mmm::SecretBackendPreference::Pass || active == mmm::SecretBackend::Pass)
+        return QStringLiteral("Unlock with pass");
+    if (m_secretPreference == mmm::SecretBackendPreference::Keyring)
+        return QStringLiteral("Unlock system keyring");
+    return QStringLiteral("Unlock saved token");
+}
+
 QString ListenBrainz::secretStoreHint() const
 {
-    if (m_options.secrets->backend() == mmm::SecretBackend::Pass)
-        return QStringLiteral("It's kept in pass (%1).")
-            .arg(m_options.secrets->entryLocation(QString::fromLatin1(mmm::Scrobbler::kTokenKey)));
-    return QStringLiteral("It's kept in your keyring.");
+    const auto active = m_s->secretStore()->backend();
+    const QString passEntry = m_s->secretStore()->entryLocation(QString::fromLatin1(mmm::Scrobbler::kTokenKey));
+    QString hint;
+    switch (m_secretPreference) {
+    case mmm::SecretBackendPreference::Auto:
+        if (active == mmm::SecretBackend::Pass) {
+            hint = QStringLiteral("Currently using pass (%1).").arg(passEntry);
+        } else if (m_passAvailable) {
+            hint = QStringLiteral("Uses your system keyring, falling back to pass if unavailable.");
+        } else if (m_keyringAvailable) {
+            hint = QStringLiteral("Uses your system keyring (KWallet or Secret Service).");
+        } else {
+            hint = QStringLiteral("No system keyring or pass store was detected. Choose Session only to connect without saving.");
+        }
+        break;
+    case mmm::SecretBackendPreference::Keyring:
+        hint = m_keyringAvailable
+            ? QStringLiteral("Saved in your system keyring (KWallet or Secret Service).")
+            : QStringLiteral("No system keyring was detected on this session.");
+        break;
+    case mmm::SecretBackendPreference::Pass:
+        hint = m_passAvailable
+            ? QStringLiteral("Saved encrypted in pass (%1).").arg(passEntry)
+            : QStringLiteral("pass wasn't found or has no .gpg-id store yet.");
+        break;
+    case mmm::SecretBackendPreference::Memory:
+        hint = QStringLiteral("Kept in memory only — you'll need to paste your token again next launch.");
+        break;
+    }
+    if (m_secretBackendOverridden)
+        hint += QStringLiteral(" (Set by MMM_SECRET_BACKEND.)");
+    return hint;
+}
+
+void ListenBrainz::setSecretBackend(const QString &backend)
+{
+    if (m_secretBackendOverridden)
+        return;
+    const auto pref = mmm::parseSecretBackendPreference(backend);
+    if (pref == m_secretPreference)
+        return;
+    m_secretPreference = pref;
+    m_options.secrets = mmm::chooseSecretStore(m_secretPreference, m_probe);
+    m_s->setSecretStore(m_options.secrets);
+    Q_EMIT changed();
+    Q_EMIT statusChanged();
+}
+
+void ListenBrainz::refreshSecretStoreAvailability()
+{
+    if (m_secretBackendOverridden)
+        return;
+    const bool kr = m_probe.keyringAvailable ? m_probe.keyringAvailable() : false;
+    const bool ps = m_probe.passAvailable ? m_probe.passAvailable() : false;
+    if (kr != m_keyringAvailable || ps != m_passAvailable) {
+        m_keyringAvailable = kr;
+        m_passAvailable = ps;
+        Q_EMIT changed();
+    }
 }
 
 void ListenBrainz::openTokenPage()

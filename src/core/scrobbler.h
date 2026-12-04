@@ -39,9 +39,11 @@ class Scrobbler : public QObject
 public:
     enum class Account {
         Disconnected,
+        Unlocking,    // reading the saved token from the secret store (e.g. pass pinentry)
+        Locked,       // saved account exists, but the secret store failed / was cancelled / not unlocked yet
         Checking,     // asking ListenBrainz whether the token is good
         Connected,
-        Expired,      // the token stopped working (or can't be read): connect again
+        Expired,      // ListenBrainz refused the token (or no token was found for the saved user)
     };
     Q_ENUM(Account)
 
@@ -64,8 +66,14 @@ public:
     ~Scrobbler() override;
 
     // --- The account ---
-    // What was saved: reads the keyring, connected if it has the token.
+    // What was saved: reads the secret store, connected if it has the token.
     void restore(const QString &user, bool enabled);
+    // Re-reads the token from the current secret store (e.g. after cancelling a pinentry prompt).
+    void unlock();
+    void cancelUnlock();
+    // Switches the active secret store at runtime. When connected, writes the active token to the
+    // new store first and removes it from the old persistent store only after that succeeds.
+    void setSecretStore(std::shared_ptr<SecretStore> secrets);
     // Checks the token, then keeps it. Not while connected (disconnect first).
     void connectAccount(const QString &token);
     void cancelConnect();
@@ -80,9 +88,11 @@ public:
     bool isEnabled() const { return m_enabled; }
     QString lastError() const { return m_lastError; }   // "" if the last thing worked
     QString keyringError() const { return m_keyringError; }
+    bool tokenRejected() const { return m_tokenRejected; }
     QString lastListen() const { return m_lastListen; } // "Artist – Title"
     int queued() const;
     bool isRetrying() const { return m_retryTimer.isActive() && m_backoffStep > 0; }
+    const std::shared_ptr<SecretStore> &secretStore() const { return m_options.secrets; }
 
     // --- Playback (in this order for a track: playStarted, then the others) ---
     void playStarted(const TrackRow &track, bool playing);
@@ -101,6 +111,7 @@ Q_SIGNALS:
 private:
     void setAccount(Account a);
     void setError(const QString &error);
+    void beginUnlock();
     void counted(const std::optional<PendingScrobble> &play);
     void armDue();
     void sendNowPlaying();
@@ -127,7 +138,9 @@ private:
     Account m_account = Account::Disconnected;
     Account m_beforeConnect = Account::Disconnected;
     QString m_user;
+    QString m_token;
     bool m_enabled = false;
+    bool m_tokenRejected = false;
     QString m_lastError;
     QString m_keyringError;
     QString m_lastListen;
@@ -142,7 +155,6 @@ private:
     // Bumped whenever the account changes (connect, cancel, disconnect, lost, restore): answers to
     // requests made before are dropped, so an old request can't touch the new session.
     quint64 m_session = 0;
-    bool m_restoring = false;  // reading the keyring at startup: plays still count
     bool m_quitting = false;
 };
 

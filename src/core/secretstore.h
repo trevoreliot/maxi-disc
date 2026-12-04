@@ -7,11 +7,12 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace mmm {
 
 enum class SecretBackend { Keyring, Pass, Memory };
-enum class SecretBackendPreference { Auto, Keyring, Pass };
+enum class SecretBackendPreference { Auto, Keyring, Pass, Memory };
 
 // Secrets the app keeps for the user (M14: the ListenBrainz user token): in the desktop's
 // keyring (KWallet / Secret Service via QtKeychain) or, without one, in pass (M14b,
@@ -72,8 +73,12 @@ private:
     bool m_firstWorked = false;
 };
 
-// "auto" / "keyring" / "pass" (case and spaces ignored; anything else: Auto).
+// "auto" / "keyring" / "pass" / "memory" (or "session"; case and spaces ignored; anything else: Auto).
 SecretBackendPreference parseSecretBackendPreference(const QString &value);
+QString secretBackendPreferenceName(SecretBackendPreference preference);
+QString secretBackendName(SecretBackend backend);
+// Non-empty MMM_SECRET_BACKEND environment override, if set.
+std::optional<SecretBackendPreference> secretBackendEnvOverride();
 
 // What chooseSecretStore() asks (injected in tests).
 struct SecretStoreProbe
@@ -82,10 +87,14 @@ struct SecretStoreProbe
     std::function<bool()> passAvailable;
     std::function<std::shared_ptr<SecretStore>()> makeKeyring;
     std::function<std::shared_ptr<SecretStore>()> makePass;
+    std::function<std::shared_ptr<SecretStore>()> makeMemory;
 };
-// Keyring / Pass: that one (the other isn't even probed). Auto: the keyring if QtKeychain says
-// there is one (falling back to pass, if it's set up, when it fails: FallbackSecretStore), else
-// pass if it's set up, else the keyring (whose errors then say what's wrong).
+// Real system probe (QtKeychain + PassSecretStore + MemorySecretStore).
+SecretStoreProbe defaultSecretStoreProbe();
+// Keyring / Pass / Memory: that one (the others aren't even probed). Auto: the keyring if
+// QtKeychain says there is one (falling back to pass, if it's set up, when it fails:
+// FallbackSecretStore), else pass if it's set up, else the keyring (whose errors then say what's
+// wrong).
 std::shared_ptr<SecretStore> chooseSecretStore(SecretBackendPreference preference, const SecretStoreProbe &probe);
 // chooseSecretStore() with the real probes. MMM_SECRET_BACKEND, if set, wins over `preference`
 // (ctest: "pass" with an empty store dir, so the real keyring isn't even probed).

@@ -72,3 +72,25 @@ their passwords in pass (with QtPass), and chose that over turning the wallet on
   (ctest: pass with an empty store, so tests never probe the real keyring).
 - No moving between stores: switching (e.g. turning the wallet back on) means connecting once more.
 - Still no plain-file store.
+
+## Revisited 2026-12-03 (#1): Storage picker, Session-only mode, and Locked recovery
+
+Two usability gaps showed up in day-to-day use:
+
+1. **No UI to choose token storage**: `secrets/backend` was settings-file-only, so users couldn't
+   switch between Auto, System keyring, `pass`, or an in-memory session-only option from the app.
+2. **Cancelled prompts looked expired**: closing a `pass` pinentry or keyring unlock dialog set the
+   account to `Expired` ("ListenBrainz no longer accepts the saved token"), hid the store error,
+   and offered no way to retry unlocking without pasting the token again.
+
+Changes:
+- Added `SecretBackendPreference::Memory` ("Session only — don't save") alongside `Auto`,
+  `Keyring`, and `Pass`, selectable live in the ListenBrainz dialog with automatic availability
+  detection. Switching backends while connected writes the active token to the new store first and
+  only removes it from the previous persistent store once that write succeeds; choosing Session
+  only avoids persisting `listenbrainz/user` so the next launch starts cleanly disconnected.
+- Split `Scrobbler::Account::Unlocking` and `Account::Locked` out of `Expired`, and tracked
+  `tokenRejected` separately from missing tokens. A cancelled or failed store prompt now enters
+  `Locked`, displays the actual store error, keeps queuing plays, and provides a one-click
+  "Unlock" button (plus storage switching, pasting a new token, or Disconnect).
+- Still no plain-file store.

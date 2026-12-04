@@ -34,8 +34,11 @@ TestCase {
     function cleanup() {
         if (ListenBrainz.state === "checking")
             ListenBrainz.cancelConnect();
+        if (ListenBrainz.state === "unlocking")
+            ListenBrainz.cancelUnlock();
         if (ListenBrainz.state !== "disconnected")
             ListenBrainz.disconnectAccount();
+        fakeSecretStores.reset();
     }
 
     function test_connectFromTheToggle() {
@@ -126,6 +129,100 @@ TestCase {
         compare(ListenBrainz.state, "disconnected");
         compare(ListenBrainz.user, "");
         verify(findChild(dlg.footer, "listenbrainzConnectButton").visible);
+        keyClick(Qt.Key_Escape);
+        tryCompare(dlg, "visible", false);
+    }
+
+    function test_lockedPassRecoveryAndUnlock() {
+        const win = openMain();
+        const toggle = findChild(win.footer, "listenbrainzToggle");
+        const dlg = win.listenBrainzDialog;
+
+        ListenBrainz.setSecretBackend("pass");
+        fakeSecretStores.setPassToken("GOOD");
+        fakeSecretStores.setPassError("gpg: decryption failed: Operation cancelled");
+        fakeSecretStores.simulateRestore("alice", true);
+        tryCompare(ListenBrainz, "state", "locked");
+        verify(!toggle.checked);
+        verify(toggle.toolTip.indexOf("locked") >= 0);
+
+        // Clicking the toggle opens the dialog with the locked recovery card and real pass error.
+        clickToggle(toggle);
+        tryCompare(dlg, "opened", true);
+        const lockedCard = findChild(dlg.contentItem, "listenbrainzLockedCard");
+        const unlockBtn = findChild(dlg.contentItem, "listenbrainzUnlockButton");
+        const errorLabel = findChild(dlg.contentItem, "listenbrainzError");
+        verify(lockedCard.visible);
+        verify(unlockBtn.visible);
+        tryVerify(() => unlockBtn.activeFocus);
+        compare(unlockBtn.text, "Unlock with pass");
+        verify(errorLabel.visible);
+        verify(errorLabel.text.indexOf("Operation cancelled") >= 0);
+        if (screenshotDir !== "") {
+            wait(200);
+            grabImage(win.contentItem.parent).save(screenshotDir + "/listenbrainz-locked.png");
+        }
+
+        // Retrying unlock after closing pinentry reconnects without pasting the token again.
+        fakeSecretStores.setPassError("");
+        mouseClick(unlockBtn);
+        tryCompare(ListenBrainz, "state", "connected");
+        compare(ListenBrainz.user, "alice");
+        verify(toggle.checked);
+        verify(!lockedCard.visible);
+        verify(!errorLabel.visible);
+
+        keyClick(Qt.Key_Escape);
+        tryCompare(dlg, "visible", false);
+    }
+
+    function test_switchStorageBackendsAndDisconnectFromLocked() {
+        const win = openMain();
+        const dlg = win.listenBrainzDialog;
+        win.chrome.listenBrainzRequested();
+        tryCompare(dlg, "opened", true);
+
+        const box = findChild(dlg.contentItem, "listenbrainzStorageBox");
+        const hint = findChild(dlg.contentItem, "listenbrainzStoreHint");
+        const token = findChild(dlg.contentItem, "listenbrainzTokenField");
+        verify(box);
+        verify(box.enabled);
+        compare(ListenBrainz.secretBackend, "auto");
+
+        // Switch to pass before connecting.
+        box.activated(2);
+        compare(ListenBrainz.secretBackend, "pass");
+        verify(hint.text.indexOf("music-md-manager/listenbrainz/token") >= 0);
+
+        token.text = "GOOD";
+        mouseClick(findChild(dlg.footer, "listenbrainzConnectButton"));
+        tryCompare(ListenBrainz, "state", "connected");
+        tryVerify(() => fakeSecretStores.passToken() === "GOOD");
+
+        // Switch to system keyring while connected: migrates token out of pass.
+        box.activated(1);
+        compare(ListenBrainz.secretBackend, "keyring");
+        tryVerify(() => fakeSecretStores.keyringToken() === "GOOD" && fakeSecretStores.passToken() === "");
+
+        // Switch to session-only while connected: removes token from keyring.
+        box.activated(3);
+        compare(ListenBrainz.secretBackend, "memory");
+        verify(hint.text.indexOf("memory only") >= 0);
+        tryVerify(() => fakeSecretStores.memoryToken() === "GOOD" && fakeSecretStores.keyringToken() === "");
+
+        // Disconnect also works from the locked state.
+        ListenBrainz.disconnectAccount();
+        compare(ListenBrainz.state, "disconnected");
+        box.activated(2); // back to pass
+        fakeSecretStores.setPassError("gpg: decryption failed: Operation cancelled");
+        fakeSecretStores.simulateRestore("alice", true);
+        tryCompare(ListenBrainz, "state", "locked");
+        const disconnectBtn = findChild(dlg.footer, "listenbrainzDisconnectButton");
+        verify(disconnectBtn.visible);
+        mouseClick(disconnectBtn);
+        compare(ListenBrainz.state, "disconnected");
+        compare(ListenBrainz.user, "");
+
         keyClick(Qt.Key_Escape);
         tryCompare(dlg, "visible", false);
     }

@@ -235,33 +235,117 @@ private Q_SLOTS:
         QCOMPARE(listens().first().headers.value("authorization"), QByteArray("Token GOOD"));
         QVERIFY(m_server->requestsTo(QStringLiteral("/1/validate-token")).isEmpty()); // not asked again
 
-        // A user but no token: expired. Nothing at all: disconnected. A locked keyring: said so (and expired).
+        // A user but no token: expired (not rejected). Nothing at all: disconnected. A locked store: Locked.
         m_secrets->values.remove(kToken);
         m_s->restore(QStringLiteral("alice"), true);
         QTRY_COMPARE(m_s->account(), Account::Expired);
+        QVERIFY(!m_s->tokenRejected());
         m_s->restore(QString(), false);
         QCOMPARE(m_s->account(), Account::Disconnected);
         m_secrets->failWith = QStringLiteral("The keyring is locked");
         m_s->restore(QStringLiteral("alice"), true);
         QTRY_COMPARE(m_s->keyringError(), QStringLiteral("The keyring is locked"));
-        QCOMPARE(m_s->account(), Account::Expired); // a known user: plays wait for a new token
+        QCOMPARE(m_s->account(), Account::Locked); // a known user: plays wait while store is locked
     }
 
     void playsCountWhileTheKeyringIsRead()
     {
         m_secrets->values.insert(kToken, QStringLiteral("GOOD"));
         m_s->restore(QStringLiteral("alice"), true);
-        QCOMPARE(m_s->account(), Account::Disconnected); // the keyring hasn't answered yet
+        QCOMPARE(m_s->account(), Account::Unlocking); // the keyring hasn't answered yet
         play(QStringLiteral("Early"));
         QCOMPARE(m_s->queued(), 1);
         QTRY_COMPARE(m_s->account(), Account::Connected);
         QTRY_COMPARE(m_s->queued(), 0);
-        // A locked keyring with a known user: plays wait for a new token.
+        // A locked keyring with a known user: plays wait while locked.
         m_secrets->failWith = QStringLiteral("locked");
         m_s->restore(QStringLiteral("alice"), true);
-        QTRY_COMPARE(m_s->account(), Account::Expired);
+        QTRY_COMPARE(m_s->account(), Account::Locked);
         play(QStringLiteral("While locked"));
         QCOMPARE(m_s->queued(), 1);
+    }
+
+    void lockedStoreCanBeUnlockedAndCanceled()
+    {
+        m_secrets->values.insert(kToken, QStringLiteral("GOOD"));
+        m_secrets->failWith = QStringLiteral("gpg: decryption failed: Operation cancelled");
+        m_s->restore(QStringLiteral("alice"), true);
+        QTRY_COMPARE(m_s->account(), Account::Locked);
+        QCOMPARE(m_s->keyringError(), QStringLiteral("gpg: decryption failed: Operation cancelled"));
+        play(QStringLiteral("While locked"));
+        QCOMPARE(m_s->queued(), 1);
+
+        // Canceling an in-flight unlock goes back to Locked and ignores the late answer.
+        m_secrets->failWith.clear();
+        m_s->unlock();
+        QCOMPARE(m_s->account(), Account::Unlocking);
+        m_s->cancelUnlock();
+        QCOMPARE(m_s->account(), Account::Locked);
+        QTest::qWait(50);
+        QCOMPARE(m_s->account(), Account::Locked);
+
+        // Unlocking again succeeds without pasting the token and flushes queued listens.
+        m_s->unlock();
+        QTRY_COMPARE(m_s->account(), Account::Connected);
+        QVERIFY(m_s->keyringError().isEmpty());
+        QTRY_COMPARE(m_s->queued(), 0);
+        QCOMPARE(listens().size(), 1);
+    }
+
+    void switchingSecretStoreMigratesTokenSafely()
+    {
+        m_secrets->pretendBackend = SecretBackend::Pass;
+        connect();
+        QTRY_COMPARE(m_secrets->values.value(kToken), QStringLiteral("GOOD"));
+
+        // Switching to a failing backend keeps the token in the previous store and reports the error.
+        auto brokenKeyring = std::make_shared<MemorySecretStore>();
+        brokenKeyring->pretendBackend = SecretBackend::Keyring;
+        brokenKeyring->failWith = QStringLiteral("The name is not activatable");
+        m_s->setSecretStore(brokenKeyring);
+        QTRY_COMPARE(m_s->keyringError(), QStringLiteral("The name is not activatable"));
+        QCOMPARE(m_s->account(), Account::Connected);
+        QCOMPARE(m_secrets->values.value(kToken), QStringLiteral("GOOD")); // not lost!
+
+        // Switching back to pass clears the error and keeps the token there.
+        m_s->setSecretStore(m_secrets);
+        QTRY_VERIFY(m_s->keyringError().isEmpty());
+        QCOMPARE(m_secrets->values.value(kToken), QStringLiteral("GOOD"));
+
+        // Switching to a working keyring writes there and removes from pass.
+        auto goodKeyring = std::make_shared<MemorySecretStore>();
+        goodKeyring->pretendBackend = SecretBackend::Keyring;
+        m_s->setSecretStore(goodKeyring);
+        QTRY_COMPARE(goodKeyring->values.value(kToken), QStringLiteral("GOOD"));
+        QTRY_VERIFY(!m_secrets->values.contains(kToken));
+
+        // Switching to session-only (Memory) removes the token from the keyring.
+        auto sessionStore = std::make_shared<MemorySecretStore>();
+        sessionStore->pretendBackend = SecretBackend::Memory;
+        m_s->setSecretStore(sessionStore);
+        QTRY_COMPARE(sessionStore->values.value(kToken), QStringLiteral("GOOD"));
+        QTRY_VERIFY(!goodKeyring->values.contains(kToken));
+    }
+
+    void switchingSecretStoreWhileLockedLetsUserUnlockNewStore()
+    {
+        m_secrets->pretendBackend = SecretBackend::Keyring;
+        m_secrets->failWith = QStringLiteral("locked");
+        m_s->restore(QStringLiteral("alice"), true);
+        QTRY_COMPARE(m_s->account(), Account::Locked);
+
+        auto passStore = std::make_shared<MemorySecretStore>();
+        passStore->pretendBackend = SecretBackend::Pass;
+        passStore->values.insert(kToken, QStringLiteral("GOOD"));
+        m_s->setSecretStore(passStore);
+        // Switching clears the old error and waits for the user to click Unlock (no surprise prompt).
+        QVERIFY(m_s->keyringError().isEmpty());
+        QCOMPARE(m_s->account(), Account::Locked);
+        QTest::qWait(50);
+        QCOMPARE(m_s->account(), Account::Locked);
+
+        m_s->unlock();
+        QTRY_COMPARE(m_s->account(), Account::Connected);
     }
 
     void playingNowThenTheListen()
@@ -401,6 +485,7 @@ private Q_SLOTS:
         m_listens = [](const TestHttpServer::Request &) { return json(401, "{\"code\":401,\"error\":\"Invalid authorization token.\"}"); };
         play(QStringLiteral("One"));
         QTRY_COMPARE(m_s->account(), Account::Expired);
+        QVERIFY(m_s->tokenRejected());
         QTRY_VERIFY(!m_secrets->values.contains(kToken));
         QCOMPARE(m_s->user(), QStringLiteral("alice"));
         play(QStringLiteral("Two")); // still counted while it waits

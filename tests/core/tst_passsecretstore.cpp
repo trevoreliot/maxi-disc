@@ -389,13 +389,24 @@ private Q_SLOTS:
         keyringProbes = passProbes = 0;
         QCOMPARE(chooseSecretStore(P::Pass, probe)->backend(), SecretBackend::Pass);
         QCOMPARE(chooseSecretStore(P::Keyring, probe)->backend(), SecretBackend::Keyring);
+        QCOMPARE(chooseSecretStore(P::Memory, probe)->backend(), SecretBackend::Memory);
         QCOMPARE(keyringProbes + passProbes, 0); // asked for one: nothing probed
 
         QCOMPARE(parseSecretBackendPreference(QStringLiteral(" Pass ")), P::Pass);
         QCOMPARE(parseSecretBackendPreference(QStringLiteral("keyring")), P::Keyring);
+        QCOMPARE(parseSecretBackendPreference(QStringLiteral("memory")), P::Memory);
+        QCOMPARE(parseSecretBackendPreference(QStringLiteral(" Session ")), P::Memory);
         QCOMPARE(parseSecretBackendPreference(QString()), P::Auto);
         QCOMPARE(parseSecretBackendPreference(QStringLiteral("auto")), P::Auto);
         QCOMPARE(parseSecretBackendPreference(QStringLiteral("plaintext")), P::Auto); // no such thing
+
+        QCOMPARE(secretBackendPreferenceName(P::Auto), QStringLiteral("auto"));
+        QCOMPARE(secretBackendPreferenceName(P::Keyring), QStringLiteral("keyring"));
+        QCOMPARE(secretBackendPreferenceName(P::Pass), QStringLiteral("pass"));
+        QCOMPARE(secretBackendPreferenceName(P::Memory), QStringLiteral("memory"));
+        QCOMPARE(secretBackendName(SecretBackend::Keyring), QStringLiteral("keyring"));
+        QCOMPARE(secretBackendName(SecretBackend::Pass), QStringLiteral("pass"));
+        QCOMPARE(secretBackendName(SecretBackend::Memory), QStringLiteral("memory"));
     }
 };
 

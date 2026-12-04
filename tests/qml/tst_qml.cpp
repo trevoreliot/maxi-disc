@@ -94,6 +94,89 @@ private:
     QString m_logPath;
 };
 
+// Controllable in-memory secret stores for ListenBrainz QML tests (never touches real keyring/pass).
+class FakeSecretStores : public QObject
+{
+    Q_OBJECT
+
+public:
+    FakeSecretStores()
+    {
+        keyring->pretendBackend = mmm::SecretBackend::Keyring;
+        pass->pretendBackend = mmm::SecretBackend::Pass;
+        memory->pretendBackend = mmm::SecretBackend::Memory;
+    }
+
+    mmm::SecretStoreProbe probe()
+    {
+        mmm::SecretStoreProbe p;
+        p.keyringAvailable = [this] { return m_keyringAvailable; };
+        p.passAvailable = [this] { return m_passAvailable; };
+        p.makeKeyring = [this] { return keyring; };
+        p.makePass = [this] { return pass; };
+        p.makeMemory = [this] { return memory; };
+        return p;
+    }
+
+    Q_INVOKABLE void reset()
+    {
+        m_keyringAvailable = true;
+        m_passAvailable = true;
+        keyring->values.clear();
+        keyring->failWith.clear();
+        keyring->failureIsUnusable = true;
+        pass->values.clear();
+        pass->failWith.clear();
+        pass->failureIsUnusable = true;
+        memory->values.clear();
+        memory->failWith.clear();
+        if (ListenBrainz::instance()) {
+            ListenBrainz::instance()->setSecretBackend(QStringLiteral("auto"));
+            ListenBrainz::instance()->refreshSecretStoreAvailability();
+        }
+    }
+    Q_INVOKABLE void setAvailability(bool kr, bool ps)
+    {
+        m_keyringAvailable = kr;
+        m_passAvailable = ps;
+        if (ListenBrainz::instance())
+            ListenBrainz::instance()->refreshSecretStoreAvailability();
+    }
+    Q_INVOKABLE void setKeyringToken(const QString &t)
+    {
+        if (t.isEmpty())
+            keyring->values.remove(kTokenKey);
+        else
+            keyring->values.insert(kTokenKey, t);
+    }
+    Q_INVOKABLE void setPassToken(const QString &t)
+    {
+        if (t.isEmpty())
+            pass->values.remove(kTokenKey);
+        else
+            pass->values.insert(kTokenKey, t);
+    }
+    Q_INVOKABLE QString keyringToken() const { return keyring->values.value(kTokenKey); }
+    Q_INVOKABLE QString passToken() const { return pass->values.value(kTokenKey); }
+    Q_INVOKABLE QString memoryToken() const { return memory->values.value(kTokenKey); }
+    Q_INVOKABLE void setKeyringError(const QString &err) { keyring->failWith = err; }
+    Q_INVOKABLE void setPassError(const QString &err) { pass->failWith = err; }
+    Q_INVOKABLE void simulateRestore(const QString &user, bool enabled)
+    {
+        if (ListenBrainz::instance())
+            ListenBrainz::instance()->scrobbler()->restore(user, enabled);
+    }
+
+    std::shared_ptr<mmm::MemorySecretStore> keyring = std::make_shared<mmm::MemorySecretStore>();
+    std::shared_ptr<mmm::MemorySecretStore> pass = std::make_shared<mmm::MemorySecretStore>();
+    std::shared_ptr<mmm::MemorySecretStore> memory = std::make_shared<mmm::MemorySecretStore>();
+
+private:
+    static inline const QString kTokenKey = QString::fromLatin1(mmm::Scrobbler::kTokenKey);
+    bool m_keyringAvailable = true;
+    bool m_passAvailable = true;
+};
+
 // A stand-in ListenBrainz for the dialog tests (M14): the token "GOOD" is alice's, any other is
 // unknown; listens are always taken.
 std::unique_ptr<mmm::test::TestHttpServer> makeFakeListenBrainz()
@@ -124,13 +207,13 @@ public Q_SLOTS:
         m_library = std::make_unique<Library>(Library::Options{.databasePath = db, .scanOnStart = false, .watch = false});
         m_playback = std::make_unique<Playback>(Playback::Options{
             .player = {.audioSink = "fakesink sync=true"}, .mpris = false, .persistSettings = false});
-        // ListenBrainz: a stand-in server, an in-memory keyring, no browser (the pages it would
+        // ListenBrainz: a stand-in server, in-memory secret stores, no browser (the pages it would
         // open are counted in `openedUrls`).
         m_listenBrainzServer = makeFakeListenBrainz();
         ListenBrainz::Options lb;
         lb.databasePath = m_dir.filePath(QStringLiteral("scrobbles.db"));
         lb.persistSettings = false;
-        lb.secrets = std::make_shared<mmm::MemorySecretStore>();
+        lb.secretStoreProbe = m_fakeSecretStores.probe();
         lb.baseUrl = m_listenBrainzServer->url(QStringLiteral("/"));
         lb.openUrl = [this](const QUrl &url) { m_openedUrls.urls << url.toString(); };
         lb.watchNetwork = false;
@@ -220,6 +303,7 @@ public Q_SLOTS:
         engine->rootContext()->setContextProperty(QStringLiteral("fixtureDir"), m_dir.path());
         engine->rootContext()->setContextProperty(QStringLiteral("fakeRecorder"), &m_recorderControl);
         engine->rootContext()->setContextProperty(QStringLiteral("openedUrls"), &m_openedUrls);
+        engine->rootContext()->setContextProperty(QStringLiteral("fakeSecretStores"), &m_fakeSecretStores);
         engine->rootContext()->setContextProperty(QStringLiteral("fakeDiscord"), m_fakeDiscordControl.get());
         engine->rootContext()->setContextProperty(QStringLiteral("fakeLabelPrinter"), m_fakeLabelPrinter.get());
     }
@@ -249,6 +333,7 @@ private:
     std::unique_ptr<Library> m_library;
     std::unique_ptr<Playback> m_playback;
     std::unique_ptr<mmm::test::TestHttpServer> m_listenBrainzServer;
+    FakeSecretStores m_fakeSecretStores;
     std::unique_ptr<ListenBrainz> m_listenBrainz;
     OpenedUrls m_openedUrls;
     std::unique_ptr<mmm::test::FakeDiscord> m_fakeDiscord;

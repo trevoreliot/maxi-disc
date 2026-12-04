@@ -105,9 +105,47 @@ SecretBackendPreference parseSecretBackendPreference(const QString &value)
         return SecretBackendPreference::Keyring;
     if (v == QLatin1String("pass"))
         return SecretBackendPreference::Pass;
+    if (v == QLatin1String("memory") || v == QLatin1String("session"))
+        return SecretBackendPreference::Memory;
     if (!v.isEmpty() && v != QLatin1String("auto"))
-        qWarning() << "unknown secret store" << value << "(auto, keyring or pass): auto";
+        qWarning() << "unknown secret store" << value << "(auto, keyring, pass or memory): auto";
     return SecretBackendPreference::Auto;
+}
+
+QString secretBackendPreferenceName(SecretBackendPreference preference)
+{
+    switch (preference) {
+    case SecretBackendPreference::Auto:
+        return QStringLiteral("auto");
+    case SecretBackendPreference::Keyring:
+        return QStringLiteral("keyring");
+    case SecretBackendPreference::Pass:
+        return QStringLiteral("pass");
+    case SecretBackendPreference::Memory:
+        return QStringLiteral("memory");
+    }
+    return QStringLiteral("auto");
+}
+
+QString secretBackendName(SecretBackend backend)
+{
+    switch (backend) {
+    case SecretBackend::Keyring:
+        return QStringLiteral("keyring");
+    case SecretBackend::Pass:
+        return QStringLiteral("pass");
+    case SecretBackend::Memory:
+        return QStringLiteral("memory");
+    }
+    return QStringLiteral("keyring");
+}
+
+std::optional<SecretBackendPreference> secretBackendEnvOverride()
+{
+    const QString env = qEnvironmentVariable("MMM_SECRET_BACKEND");
+    if (env.trimmed().isEmpty())
+        return std::nullopt;
+    return parseSecretBackendPreference(env);
 }
 
 FallbackSecretStore::FallbackSecretStore(std::shared_ptr<SecretStore> first, std::shared_ptr<SecretStore> second)
@@ -183,6 +221,17 @@ void FallbackSecretStore::remove(const QString &key, QObject *context, WriteDone
     });
 }
 
+SecretStoreProbe defaultSecretStoreProbe()
+{
+    SecretStoreProbe probe;
+    probe.keyringAvailable = [] { return QKeychain::isAvailable(); };
+    probe.passAvailable = [] { return PassSecretStore::available(PassSecretStore::Options{}); };
+    probe.makeKeyring = [] { return makeKeychainSecretStore(); };
+    probe.makePass = [] { return std::make_shared<PassSecretStore>(PassSecretStore::Options{}); };
+    probe.makeMemory = [] { return std::make_shared<MemorySecretStore>(); };
+    return probe;
+}
+
 std::shared_ptr<SecretStore> chooseSecretStore(SecretBackendPreference preference, const SecretStoreProbe &probe)
 {
     switch (preference) {
@@ -190,6 +239,8 @@ std::shared_ptr<SecretStore> chooseSecretStore(SecretBackendPreference preferenc
         return probe.makeKeyring();
     case SecretBackendPreference::Pass:
         return probe.makePass();
+    case SecretBackendPreference::Memory:
+        return probe.makeMemory ? probe.makeMemory() : std::make_shared<MemorySecretStore>();
     case SecretBackendPreference::Auto:
         break;
     }
@@ -204,14 +255,9 @@ std::shared_ptr<SecretStore> chooseSecretStore(SecretBackendPreference preferenc
 
 std::shared_ptr<SecretStore> makeDefaultSecretStore(SecretBackendPreference preference)
 {
-    if (const QString env = qEnvironmentVariable("MMM_SECRET_BACKEND"); !env.trimmed().isEmpty())
-        preference = parseSecretBackendPreference(env);
-    SecretStoreProbe probe;
-    probe.keyringAvailable = [] { return QKeychain::isAvailable(); };
-    probe.passAvailable = [] { return PassSecretStore::available(PassSecretStore::Options{}); };
-    probe.makeKeyring = [] { return makeKeychainSecretStore(); };
-    probe.makePass = [] { return std::make_shared<PassSecretStore>(PassSecretStore::Options{}); };
-    return chooseSecretStore(preference, probe);
+    if (const auto env = secretBackendEnvOverride())
+        preference = *env;
+    return chooseSecretStore(preference, defaultSecretStoreProbe());
 }
 
 void MemorySecretStore::read(const QString &key, QObject *context, ReadDone done)
