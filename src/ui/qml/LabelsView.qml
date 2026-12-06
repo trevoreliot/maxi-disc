@@ -866,6 +866,17 @@ Item {
 
                     Item { Layout.fillWidth: true }
 
+                    ComboBox {
+                        id: layoutModeBox
+                        objectName: "layoutModeComboBox"
+                        model: [qsTr("Straight-edge"), qsTr("Compact")]
+                        currentIndex: Labels.layoutMode
+                        focusPolicy: Qt.NoFocus
+                        onActivated: index => Labels.layoutMode = index
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Straight-edge: 4 albums/page aligned for a 12\" paper cutter · Compact: maximum sheet density")
+                    }
+
                     CheckBox {
                         objectName: "showGuidesCheck"
                         text: qsTr("Guides")
@@ -1421,7 +1432,7 @@ Item {
                         ComboBox {
                             id: paperBox
                             objectName: "paperComboBox"
-                            model: [qsTr("US Letter (8)"), qsTr("A4 (9)")]
+                            model: [qsTr("US Letter (8)"), Labels.layoutMode === 0 ? qsTr("A4 (8)") : qsTr("A4 (9)")]
                             currentIndex: Labels.paper
                             focusPolicy: Qt.NoFocus
                             onActivated: index => Labels.paper = index

@@ -44,26 +44,17 @@ private Q_SLOTS:
         const double expectedX = -1.0 + kDiscChamferMm + (2.0 - std::sqrt(2.0));
         QVERIFY(std::abs(bleedOps.first().x1 - expectedX) < 1e-6);
         QVERIFY(std::abs(bleedOps.first().y1 - (-1.0)) < 1e-6);
+        QCOMPARE(labelLayoutModeName(LabelLayoutMode::StraightEdge), QStringLiteral("straight-edge"));
+        QCOMPARE(labelLayoutModeName(LabelLayoutMode::Compact), QStringLiteral("compact"));
+        QCOMPARE(labelLayoutModeFromName(QStringLiteral("STRAIGHT-EDGE")), LabelLayoutMode::StraightEdge);
+        QCOMPARE(labelLayoutModeFromName(QStringLiteral("straight_edge")), LabelLayoutMode::StraightEdge);
+        QCOMPARE(labelLayoutModeFromName(QStringLiteral("compact")), LabelLayoutMode::Compact);
+        QVERIFY(!labelLayoutModeFromName(QStringLiteral("unknown")).has_value());
     }
 
     void packingCapacitiesAndBounds()
     {
-        SheetConfig letterCfg;
-        letterCfg.paper = Paper::Letter;
-        QCOMPARE(sheetCapacity(letterCfg, 2), 8);
-
-        SheetConfig a4Cfg;
-        a4Cfg.paper = Paper::A4;
-        QCOMPARE(sheetCapacity(a4Cfg, 2), 9);
-
-        for (const auto &[paper, albums] : QList<std::pair<Paper, int>>{{Paper::Letter, 8}, {Paper::A4, 9}}) {
-            SheetConfig cfg;
-            cfg.paper = paper;
-            const auto reqs = albumLabelRequests(albums);
-            const auto placements = packLabels(reqs, cfg);
-            QCOMPARE(placements.size(), reqs.size());
-            QCOMPARE(sheetPageCount(placements), 2);
-
+        auto verifyBoundsAndGutters = [](const QList<LabelPlacement> &placements, const SheetConfig &cfg) {
             const LabelRect content = cfg.contentArea();
             for (qsizetype i = 0; i < placements.size(); ++i) {
                 const LabelRect bi = placements[i].bleed();
@@ -75,20 +66,105 @@ private Q_SLOTS:
                     if (placements[i].page != placements[j].page)
                         continue;
                     const LabelRect bj = placements[j].bleed();
-                    // Bleed boxes must be separated by at least cfg.gutter on at least one axis.
                     const double dx = std::max(bi.x - bj.x1(), bj.x - bi.x1());
                     const double dy = std::max(bi.y - bj.y1(), bj.y - bi.y1());
                     QVERIFY2(std::max(dx, dy) >= cfg.gutter - 1e-5,
                              "Labels on same page must keep full gutter between bleed boxes");
                 }
             }
+        };
+
+        // Compact (MaxRects): 8 on Letter, 9 on A4 across 2 pages.
+        SheetConfig letterCompact;
+        letterCompact.paper = Paper::Letter;
+        letterCompact.layoutMode = LabelLayoutMode::Compact;
+        QCOMPARE(sheetCapacity(letterCompact, 2), 8);
+
+        SheetConfig a4Compact;
+        a4Compact.paper = Paper::A4;
+        a4Compact.layoutMode = LabelLayoutMode::Compact;
+        QCOMPARE(sheetCapacity(a4Compact, 2), 9);
+
+        for (const auto &[paper, albums] : QList<std::pair<Paper, int>>{{Paper::Letter, 8}, {Paper::A4, 9}}) {
+            SheetConfig cfg;
+            cfg.paper = paper;
+            cfg.layoutMode = LabelLayoutMode::Compact;
+            const auto reqs = albumLabelRequests(albums);
+            const auto placements = packLabels(reqs, cfg);
+            QCOMPARE(placements.size(), reqs.size());
+            QCOMPARE(sheetPageCount(placements), 2);
+            verifyBoundsAndGutters(placements, cfg);
         }
 
-        // Empty requests -> empty result; impossible margins -> empty result.
-        QVERIFY(packLabels({}, letterCfg).isEmpty());
-        SheetConfig impossible;
-        impossible.margin = 100.0;
-        QVERIFY(packLabels(albumLabelRequests(1), impossible).isEmpty());
+        // StraightEdge (default): 4 self-contained albums/page (8 across 2 pages) on both Letter and A4.
+        for (const Paper paper : {Paper::Letter, Paper::A4}) {
+            SheetConfig cfg;
+            cfg.paper = paper;
+            QCOMPARE(cfg.layoutMode, LabelLayoutMode::StraightEdge);
+            QCOMPARE(sheetCapacity(cfg, 1), 4);
+            QCOMPARE(sheetCapacity(cfg, 2), 8);
+
+            // 1..4 albums fit on 1 page, 5..8 fit on 2 pages, 9 spills to 3 pages.
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(1), cfg)), 1);
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(3), cfg)), 1);
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(4), cfg)), 1);
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(5), cfg)), 2);
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(8), cfg)), 2);
+            QCOMPARE(sheetPageCount(packLabels(albumLabelRequests(9), cfg)), 3);
+
+            const auto reqs = albumLabelRequests(8);
+            const auto placements = packLabels(reqs, cfg);
+            QCOMPARE(placements.size(), reqs.size());
+            QCOMPARE(sheetPageCount(placements), 2);
+            verifyBoundsAndGutters(placements, cfg);
+
+            // Invariants: zero rotations, every album's 5 labels stay on the same page,
+            // spine left cut edges align collinearly with CaseFront/CaseBack left edges,
+            // and all 6 Case/Disc vertical cut lines clear every other bleed box on the page.
+            for (const LabelPlacement &p : placements) {
+                QVERIFY(!p.rotated);
+                QCOMPARE(p.page, p.album / 4);
+            }
+
+            const LabelRect content = cfg.contentArea();
+            const double col1CutX = content.x + 1.0;
+            const double col2CutX = content.x + 76.0;
+            for (int page = 0; page < 2; ++page) {
+                QList<LabelPlacement> pageItems;
+                for (const LabelPlacement &p : placements) {
+                    if (p.page == page)
+                        pageItems.append(p);
+                }
+                for (const LabelPlacement &p : pageItems) {
+                    if (p.kind == LabelKind::CaseFront || p.kind == LabelKind::CaseSpine)
+                        QVERIFY(std::abs(p.cut().x - col1CutX) < 1e-6);
+                    if (p.kind == LabelKind::CaseBack || p.kind == LabelKind::DiscSpine)
+                        QVERIFY(std::abs(p.cut().x - col2CutX) < 1e-6);
+
+                    // Every Case and Disc vertical cut line must be a clean full-sheet guillotine cut.
+                    if (p.kind == LabelKind::CaseFront || p.kind == LabelKind::CaseBack || p.kind == LabelKind::Disc) {
+                        for (const double x : {p.cut().x, p.cut().x1()}) {
+                            for (const LabelPlacement &other : pageItems) {
+                                const LabelRect oc = other.cut();
+                                const LabelRect ob = other.bleed();
+                                const bool ownCut = std::abs(x - oc.x) < 1e-5 || std::abs(x - oc.x1()) < 1e-5;
+                                QVERIFY2(ownCut || x <= ob.x + 1e-5 || x >= ob.x1() - 1e-5,
+                                         "Full-sheet vertical cut must not cross another label's bleed box");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Empty requests -> empty result; impossible margins -> empty result (both modes).
+        for (const LabelLayoutMode mode : {LabelLayoutMode::StraightEdge, LabelLayoutMode::Compact}) {
+            SheetConfig cfg;
+            cfg.layoutMode = mode;
+            QVERIFY(packLabels({}, cfg).isEmpty());
+            cfg.margin = 100.0;
+            QVERIFY(packLabels(albumLabelRequests(1), cfg).isEmpty());
+        }
     }
 
     void styleContrastAndSerialization()

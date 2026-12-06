@@ -670,6 +670,7 @@ Labels::Labels(Options options, QObject *parent)
     // thread renders never trigger QFontDatabase::fontDatabaseChanged / invalidateFontData.
     mmm::LabelFonts::registerBundledFonts();
     loadSettings();
+    updateCapacity();
 
     m_renderDebounce.setSingleShot(true);
     m_renderDebounce.setInterval(120);
@@ -679,6 +680,7 @@ Labels::Labels(Options options, QObject *parent)
     connect(&m_batch, &LabelBatchModel::countChanged, this, &Labels::selectedStyleChanged);
     connect(&m_batch, &LabelBatchModel::currentIndexChanged, this, &Labels::selectedStyleChanged);
     connect(this, &Labels::paperChanged, this, &Labels::batchSummaryChanged);
+    connect(this, &Labels::layoutModeChanged, this, &Labels::batchSummaryChanged);
     connect(this, &Labels::paperChanged, this, &Labels::lpCommandPreviewChanged);
     connect(this, &Labels::printOptionsChanged, this, &Labels::lpCommandPreviewChanged);
     connect(this, &Labels::previewChanged, this, &Labels::lpCommandPreviewChanged);
@@ -717,6 +719,8 @@ void Labels::loadSettings()
     QSettings s;
     const QString paperStr = s.value(QStringLiteral("labels/paper"), QStringLiteral("letter")).toString();
     m_paper = mmm::paperFromName(paperStr).value_or(mmm::Paper::Letter);
+    const QString layoutStr = s.value(QStringLiteral("labels/layoutMode"), QStringLiteral("straight-edge")).toString();
+    m_layoutMode = mmm::labelLayoutModeFromName(layoutStr).value_or(mmm::LabelLayoutMode::StraightEdge);
     m_selectedPrinter = s.value(QStringLiteral("labels/printer")).toString();
     m_grayscale = s.value(QStringLiteral("labels/grayscale"), false).toBool();
     const QString savedRoot = s.value(QStringLiteral("labels/folderRoot")).toString();
@@ -730,6 +734,7 @@ void Labels::saveSettings()
         return;
     QSettings s;
     s.setValue(QStringLiteral("labels/paper"), mmm::paperName(m_paper));
+    s.setValue(QStringLiteral("labels/layoutMode"), mmm::labelLayoutModeName(m_layoutMode));
     s.setValue(QStringLiteral("labels/printer"), m_selectedPrinter);
     s.setValue(QStringLiteral("labels/grayscale"), m_grayscale);
     s.setValue(QStringLiteral("labels/folderRoot"), m_folderRoot);
@@ -744,14 +749,41 @@ QString Labels::slotSummary() const
     return QStringLiteral("%1 / %2 albums · %3").arg(n).arg(cap).arg(paperName());
 }
 
+void Labels::updateCapacity()
+{
+    mmm::SheetConfig cfg;
+    cfg.paper = m_paper;
+    cfg.layoutMode = m_layoutMode;
+    const int cap = mmm::sheetCapacity(cfg, 2);
+    if (cap != m_capacity) {
+        m_capacity = cap;
+        Q_EMIT capacityChanged();
+    }
+}
+
 void Labels::setPaper(int index)
 {
     const mmm::Paper next = (index == 1) ? mmm::Paper::A4 : mmm::Paper::Letter;
     if (next == m_paper)
         return;
     m_paper = next;
+    updateCapacity();
     saveSettings();
     Q_EMIT paperChanged();
+    scheduleRender();
+}
+
+void Labels::setLayoutMode(int index)
+{
+    const mmm::LabelLayoutMode next = (index == 1)
+        ? mmm::LabelLayoutMode::Compact
+        : mmm::LabelLayoutMode::StraightEdge;
+    if (next == m_layoutMode)
+        return;
+    m_layoutMode = next;
+    updateCapacity();
+    saveSettings();
+    Q_EMIT layoutModeChanged();
     scheduleRender();
 }
 
@@ -1128,6 +1160,7 @@ void Labels::startRender()
     const QString outPath = pdfOutputPath();
     mmm::LabelRenderOptions opts;
     opts.config.paper = m_paper;
+    opts.config.layoutMode = m_layoutMode;
     opts.showGuides = m_showGuides;
     opts.previewDpi = 150;
 

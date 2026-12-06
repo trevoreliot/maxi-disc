@@ -22,6 +22,7 @@ TestCase {
         Labels.clearBatch();
         Labels.showGuides = false;
         Labels.paper = 0; // Letter
+        Labels.layoutMode = 0; // Straight-edge
         Labels.grayscale = false;
         Labels.copies = 1;
         Labels.selectedPrinter = "";
@@ -115,10 +116,21 @@ TestCase {
             grabImage(win.contentItem.parent).save(screenshotDir + "/labels-view.png");
         }
 
-        // Switch paper to A4 (9 slots) and enable grayscale + 2 copies, then print via `S`.
+        // Switch paper to A4: Straight-edge (default) holds 8 slots, Compact holds 9 slots.
+        compare(Labels.layoutMode, 0);
         Labels.paper = 1;
-        compare(Labels.capacity, 9);
+        compare(Labels.capacity, 8);
         tryVerify(() => !Labels.rendering, 10000);
+
+        const revStraight = Labels.previewRevision;
+        Labels.layoutMode = 1; // Compact
+        compare(Labels.capacity, 9);
+        tryVerify(() => !Labels.rendering && Labels.previewRevision > revStraight, 10000);
+
+        Labels.layoutMode = 0; // Back to Straight-edge
+        compare(Labels.capacity, 8);
+        tryVerify(() => !Labels.rendering, 10000);
+
         Labels.grayscale = true;
         Labels.copies = 2;
         Labels.selectedPrinter = "Proof_Laser";

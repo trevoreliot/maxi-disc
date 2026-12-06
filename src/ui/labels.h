@@ -266,7 +266,8 @@ class Labels : public QObject
     Q_PROPERTY(LabelLibraryModel *libraryModel READ libraryModel CONSTANT FINAL)
     Q_PROPERTY(LabelFolderModel *folderModel READ folderModel CONSTANT FINAL)
     Q_PROPERTY(int paper READ paper WRITE setPaper NOTIFY paperChanged FINAL)
-    Q_PROPERTY(int capacity READ capacity NOTIFY paperChanged FINAL)
+    Q_PROPERTY(int layoutMode READ layoutMode WRITE setLayoutMode NOTIFY layoutModeChanged FINAL)
+    Q_PROPERTY(int capacity READ capacity NOTIFY capacityChanged FINAL)
     Q_PROPERTY(QString paperName READ paperName NOTIFY paperChanged FINAL)
     Q_PROPERTY(QString slotSummary READ slotSummary NOTIFY batchSummaryChanged FINAL)
     Q_PROPERTY(QString folderRoot READ folderRoot WRITE setFolderRoot NOTIFY folderRootChanged FINAL)
@@ -336,7 +337,9 @@ public:
 
     int paper() const { return m_paper == mmm::Paper::A4 ? 1 : 0; }
     void setPaper(int index);
-    int capacity() const { return m_paper == mmm::Paper::A4 ? 9 : 8; }
+    int layoutMode() const { return m_layoutMode == mmm::LabelLayoutMode::Compact ? 1 : 0; }
+    void setLayoutMode(int index);
+    int capacity() const { return m_capacity; }
     QString paperName() const { return m_paper == mmm::Paper::A4 ? QStringLiteral("A4") : QStringLiteral("US Letter"); }
     QString slotSummary() const;
 
@@ -432,6 +435,8 @@ public:
 
 Q_SIGNALS:
     void paperChanged();
+    void layoutModeChanged();
+    void capacityChanged();
     void batchSummaryChanged();
     void folderRootChanged();
     void scanningFolderChanged();
@@ -453,6 +458,7 @@ Q_SIGNALS:
 private:
     void loadSettings();
     void saveSettings();
+    void updateCapacity();
     void scheduleRender();
     void scheduleRenderDebounced();
     void startRender();
@@ -474,6 +480,8 @@ private:
     int m_libraryLoadGen = 0;
 
     mmm::Paper m_paper = mmm::Paper::Letter;
+    mmm::LabelLayoutMode m_layoutMode = mmm::LabelLayoutMode::StraightEdge;
+    int m_capacity = 8;
     QString m_folderRoot;
     bool m_scanningFolder = false;
     int m_folderScanGen = 0;

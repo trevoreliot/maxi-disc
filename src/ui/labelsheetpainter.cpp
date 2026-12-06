@@ -660,6 +660,121 @@ void drawCropMarks(MmPainter &mp, const LabelPlacement &pl, double gutterMm)
     mp.painter().restore();
 }
 
+// In StraightEdge mode, extends crisp registration marks into the outer page margins for
+// unobstructed Stage-1 guillotine cuts (top/bottom edges for full-sheet vertical cuts, and
+// left/right edges for outer horizontal cuts) so sheets are easy to align on a 12" cutter.
+void drawMarginCutMarks(MmPainter &mp,
+                        const QList<LabelPlacement> &placements,
+                        const SheetConfig &cfg,
+                        int pageIndex)
+{
+    constexpr double kTol = 1e-3;
+    constexpr double kEdgeInsetMm = 1.5;
+
+    QList<LabelPlacement> pageItems;
+    for (const LabelPlacement &pl : placements) {
+        if (pl.page == pageIndex)
+            pageItems.append(pl);
+    }
+    if (pageItems.isEmpty())
+        return;
+
+    auto addUnique = [](QList<double> &vals, double v) {
+        for (const double existing : vals) {
+            if (std::abs(existing - v) < kTol)
+                return;
+        }
+        vals.append(v);
+    };
+
+    QList<double> xCuts;
+    QList<double> yCuts;
+    for (const LabelPlacement &pl : pageItems) {
+        const LabelRect cut = pl.cut();
+        addUnique(xCuts, cut.x);
+        addUnique(xCuts, cut.x1());
+        addUnique(yCuts, cut.y);
+        addUnique(yCuts, cut.y1());
+    }
+
+    const auto [pageW, pageH] = cfg.pageSizeMm();
+    Q_UNUSED(pageH);
+    const LabelRect area = cfg.contentArea();
+    const LabelRect footer = cfg.footerArea();
+
+    mp.painter().save();
+    mp.painter().setPen(QPen(Qt::black, mp.ptToPx(kHairlinePt)));
+
+    // Top & bottom page-margin marks for unobstructed full-sheet vertical cuts.
+    const double topY0 = kEdgeInsetMm;
+    const double topY1 = area.y - kCropOffsetMm;
+    const double botY1 = footer.y + 2.0; // stays 1.5 mm above the 100 mm ruler at footer.y + 3.5
+    for (const double x : xCuts) {
+        bool unobstructed = true;
+        double maxBleedY = area.y;
+        for (const LabelPlacement &pl : pageItems) {
+            const LabelRect cut = pl.cut();
+            const LabelRect b = pl.bleed();
+            const bool isOwnCut = std::abs(x - cut.x) < kTol || std::abs(x - cut.x1()) < kTol;
+            if (!isOwnCut && x > b.x + kTol && x < b.x1() - kTol) {
+                unobstructed = false;
+                break;
+            }
+            if (isOwnCut)
+                maxBleedY = std::max(maxBleedY, b.y1());
+        }
+        if (!unobstructed)
+            continue;
+        if (topY1 - topY0 >= 0.5)
+            mp.drawLine(x, topY0, x, topY1);
+        const double botY0 = std::max(maxBleedY + kCropOffsetMm, area.y1() - 2.0);
+        if (botY1 - botY0 >= 0.5)
+            mp.drawLine(x, botY0, x, botY1);
+    }
+
+    // Left & right page-margin marks for unobstructed horizontal cuts reaching each outer edge.
+    double pageMaxBleedX = 0.0;
+    for (const LabelPlacement &pl : pageItems)
+        pageMaxBleedX = std::max(pageMaxBleedX, pl.bleed().x1());
+
+    const double leftX0 = kEdgeInsetMm;
+    const double leftX1 = area.x - kCropOffsetMm;
+    const double rightX1 = pageW - kEdgeInsetMm;
+    for (const double y : yCuts) {
+        double minOwnBleedX = pageW;
+        double maxOwnBleedX = 0.0;
+        for (const LabelPlacement &pl : pageItems) {
+            const LabelRect cut = pl.cut();
+            if (std::abs(y - cut.y) < kTol || std::abs(y - cut.y1()) < kTol) {
+                const LabelRect b = pl.bleed();
+                minOwnBleedX = std::min(minOwnBleedX, b.x);
+                maxOwnBleedX = std::max(maxOwnBleedX, b.x1());
+            }
+        }
+
+        bool clearLeft = true;
+        bool clearRight = true;
+        for (const LabelPlacement &pl : pageItems) {
+            const LabelRect cut = pl.cut();
+            const LabelRect b = pl.bleed();
+            const bool isOwnCut = std::abs(y - cut.y) < kTol || std::abs(y - cut.y1()) < kTol;
+            if (!isOwnCut && y > b.y + kTol && y < b.y1() - kTol) {
+                if (b.x1() <= minOwnBleedX + kTol)
+                    clearLeft = false;
+                if (b.x >= maxOwnBleedX - kTol)
+                    clearRight = false;
+            }
+        }
+        if (clearLeft && leftX1 - leftX0 >= 0.5 && std::abs(minOwnBleedX - area.x) < kTol)
+            mp.drawLine(leftX0, y, leftX1, y);
+        const double rightX0 = std::max(maxOwnBleedX + kCropOffsetMm, pageW - cfg.margin + kCropOffsetMm);
+        if (clearRight && rightX1 - rightX0 >= 0.5 && std::abs(maxOwnBleedX - pageMaxBleedX) < kTol)
+            mp.drawLine(rightX0, y, rightX1, y);
+    }
+
+    mp.painter().restore();
+}
+
 void drawFooter(MmPainter &mp, const SheetConfig &cfg, int pageIndex, int totalPages)
 {
     const LabelRect f = cfg.footerArea();
@@ -683,8 +798,9 @@ void drawFooter(MmPainter &mp, const SheetConfig &cfg, int pageIndex, int totalP
                  {{QStringLiteral("← must measure exactly %1 mm").arg(kRulerMm), QStringLiteral("#000000")}},
                  stem, 5.0);
 
-    const QString note = QStringLiteral("Print at 100% / Actual size, disable \"Fit to Page\" • %1 • page %2 of %3")
+    const QString note = QStringLiteral("Print at 100% / Actual size, disable \"Fit to Page\" • %1 • %2 • page %3 of %4")
                              .arg(paperName(cfg.paper))
+                             .arg(labelLayoutModeName(cfg.layoutMode))
                              .arg(pageIndex + 1)
                              .arg(totalPages);
     drawSegments(mp, f.x, f.y1() - 1.0, {{note, QStringLiteral("#8c8c8c")}}, stem, 6.0);
@@ -705,6 +821,8 @@ void drawPage(MmPainter &mp,
         drawPlacedLabel(mp, pl, drawContent, showGuides);
         drawCropMarks(mp, pl, cfg.gutter);
     }
+    if (cfg.layoutMode == LabelLayoutMode::StraightEdge)
+        drawMarginCutMarks(mp, placements, cfg, pageIndex);
     drawFooter(mp, cfg, pageIndex, totalPages);
 }
 

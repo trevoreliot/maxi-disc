@@ -111,23 +111,41 @@ private Q_SLOTS:
 
         for (const auto &[paper, expectedW, expectedH] :
              QList<std::tuple<Paper, double, double>>{{Paper::Letter, 215.9, 279.4}, {Paper::A4, 210.0, 297.0}}) {
-            SheetConfig cfg;
-            cfg.paper = paper;
-            const QString pdfPath = tmp.filePath(paperName(paper) + QStringLiteral("-test.pdf"));
-            const auto res = LabelSheetPainter::renderTestSheet(pdfPath, cfg, /*pages=*/2, /*albumCount=*/0, /*previewDpi=*/150);
-            QVERIFY2(res.ok, qPrintable(res.error));
-            QCOMPARE(res.pageCount, 2);
-            QCOMPARE(res.previewPages.size(), 2);
-            QVERIFY(imageHasNonWhitePixels(res.previewPages[0]));
-            QVERIFY(imageHasNonWhitePixels(res.previewPages[1]));
+            for (const LabelLayoutMode mode : {LabelLayoutMode::StraightEdge, LabelLayoutMode::Compact}) {
+                SheetConfig cfg;
+                cfg.paper = paper;
+                cfg.layoutMode = mode;
+                const QString pdfPath = tmp.filePath(
+                    QStringLiteral("%1-%2-test.pdf").arg(paperName(paper), labelLayoutModeName(mode)));
+                const auto res = LabelSheetPainter::renderTestSheet(pdfPath, cfg, /*pages=*/2, /*albumCount=*/0, /*previewDpi=*/150);
+                QVERIFY2(res.ok, qPrintable(res.error));
+                QCOMPARE(res.pageCount, 2);
+                QCOMPARE(res.previewPages.size(), 2);
+                QVERIFY(imageHasNonWhitePixels(res.previewPages[0]));
+                QVERIFY(imageHasNonWhitePixels(res.previewPages[1]));
 
-            // QPdfWriter rounds /MediaBox to integer PDF points (1 pt = 0.353 mm, so <= 0.18 mm).
-            const auto box = parsePdfMediaBoxMm(pdfPath);
-            QVERIFY2(box.has_value(), "Generated PDF must contain a readable /MediaBox");
-            QVERIFY2(std::abs(box->first - expectedW) < 0.2,
-                     qPrintable(QStringLiteral("width %1 != %2").arg(box->first).arg(expectedW)));
-            QVERIFY2(std::abs(box->second - expectedH) < 0.2,
-                     qPrintable(QStringLiteral("height %1 != %2").arg(box->second).arg(expectedH)));
+                // StraightEdge extends Stage-1 vertical cut marks into the top outer margin (y = 1.5..5.5 mm).
+                if (mode == LabelLayoutMode::StraightEdge) {
+                    const QImage rgb = res.previewPages[0].convertToFormat(QImage::Format_RGB32);
+                    const int pxY = static_cast<int>(std::lround(3.0 / 25.4 * 150.0)); // y = 3.0 mm (inside top margin)
+                    bool sawTopMarginMark = false;
+                    for (int x = 0; x < rgb.width(); ++x) {
+                        if (rgb.pixel(x, pxY) != qRgb(255, 255, 255)) {
+                            sawTopMarginMark = true;
+                            break;
+                        }
+                    }
+                    QVERIFY2(sawTopMarginMark, "StraightEdge must draw extended Stage-1 crop marks in the top margin");
+                }
+
+                // QPdfWriter rounds /MediaBox to integer PDF points (1 pt = 0.353 mm, so <= 0.18 mm).
+                const auto box = parsePdfMediaBoxMm(pdfPath);
+                QVERIFY2(box.has_value(), "Generated PDF must contain a readable /MediaBox");
+                QVERIFY2(std::abs(box->first - expectedW) < 0.2,
+                         qPrintable(QStringLiteral("width %1 != %2").arg(box->first).arg(expectedW)));
+                QVERIFY2(std::abs(box->second - expectedH) < 0.2,
+                         qPrintable(QStringLiteral("height %1 != %2").arg(box->second).arg(expectedH)));
+            }
         }
     }
 

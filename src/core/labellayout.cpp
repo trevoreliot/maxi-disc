@@ -168,7 +168,217 @@ std::pair<int, double> packingCost(const QList<LabelPlacement> &placements)
     return {pages, used};
 }
 
+struct AlbumSlot
+{
+    int album = 0;
+    bool hasFront = false;
+    bool hasBack = false;
+    bool hasDisc = false;
+    bool hasCaseSpine = false;
+    bool hasDiscSpine = false;
+
+    bool &flagFor(LabelKind kind)
+    {
+        switch (kind) {
+        case LabelKind::CaseFront:
+            return hasFront;
+        case LabelKind::CaseBack:
+            return hasBack;
+        case LabelKind::Disc:
+            return hasDisc;
+        case LabelKind::CaseSpine:
+            return hasCaseSpine;
+        case LabelKind::DiscSpine:
+            return hasDiscSpine;
+        }
+        return hasDisc;
+    }
+};
+
+// 4-up self-contained zoned grid optimized for a 12-inch straight-edge paper cutter:
+//   - Left-top:    2×R grid of upright CaseFront (col 1) and CaseBack (col 2)
+//   - Left-bottom: 2×R grid of upright CaseSpine (col 1) and DiscSpine (col 2),
+//                  with left cut edges collinear with CaseFront and CaseBack
+//   - Right:       1×R column of upright Disc labels
+// Every full-sheet vertical cut for Cases and Discs clears all other bleed boxes on the page.
+QList<LabelPlacement> packStraightEdge(const QList<LabelRequest> &requests, const SheetConfig &cfg)
+{
+    const LabelRect area = cfg.contentArea();
+    if (area.w <= 0.0 || area.h <= 0.0)
+        return {};
+
+    QList<AlbumSlot> slots;
+    for (const LabelRequest &req : requests) {
+        qsizetype target = -1;
+        for (qsizetype i = slots.size() - 1; i >= 0; --i) {
+            if (slots[i].album == req.album && !slots[i].flagFor(req.kind)) {
+                target = i;
+                break;
+            }
+        }
+        if (target < 0) {
+            slots.append(AlbumSlot{.album = req.album});
+            target = slots.size() - 1;
+        }
+        slots[target].flagFor(req.kind) = true;
+    }
+
+    bool anyFront = false;
+    bool anyBack = false;
+    bool anyDisc = false;
+    bool anyCaseSpine = false;
+    bool anyDiscSpine = false;
+    for (const AlbumSlot &s : slots) {
+        anyFront = anyFront || s.hasFront;
+        anyBack = anyBack || s.hasBack;
+        anyDisc = anyDisc || s.hasDisc;
+        anyCaseSpine = anyCaseSpine || s.hasCaseSpine;
+        anyDiscSpine = anyDiscSpine || s.hasDiscSpine;
+    }
+
+    const bool anyCol1 = anyFront || anyCaseSpine;
+    const bool anyCol2 = anyBack || anyDiscSpine;
+    const bool anyCases = anyFront || anyBack;
+    const bool anySpines = anyCaseSpine || anyDiscSpine;
+    const bool anyLeft = anyCol1 || anyCol2;
+
+    const LabelSpec frontSpec = labelSpec(LabelKind::CaseFront);
+    const LabelSpec backSpec = labelSpec(LabelKind::CaseBack);
+    const LabelSpec discSpec = labelSpec(LabelKind::Disc);
+    const LabelSpec caseSpineSpec = labelSpec(LabelKind::CaseSpine);
+    const LabelSpec discSpineSpec = labelSpec(LabelKind::DiscSpine);
+
+    const double g = cfg.gutter;
+    const double col1W = std::max(anyFront ? (frontSpec.w + 2.0 * frontSpec.bleed) : 0.0,
+                                  anyCaseSpine ? (caseSpineSpec.w + 2.0 * caseSpineSpec.bleed) : 0.0);
+    const double col2W = std::max(anyBack ? (backSpec.w + 2.0 * backSpec.bleed) : 0.0,
+                                  anyDiscSpine ? (discSpineSpec.w + 2.0 * discSpineSpec.bleed) : 0.0);
+    const double discW = anyDisc ? (discSpec.w + 2.0 * discSpec.bleed) : 0.0;
+    const double caseH = std::max(anyFront ? (frontSpec.h + 2.0 * frontSpec.bleed) : 0.0,
+                                  anyBack ? (backSpec.h + 2.0 * backSpec.bleed) : 0.0);
+    const double spineH = std::max(anyCaseSpine ? (caseSpineSpec.h + 2.0 * caseSpineSpec.bleed) : 0.0,
+                                   anyDiscSpine ? (discSpineSpec.h + 2.0 * discSpineSpec.bleed) : 0.0);
+    const double discH = anyDisc ? (discSpec.h + 2.0 * discSpec.bleed) : 0.0;
+
+    const double leftW = (anyCol1 && anyCol2) ? (col1W + g + col2W) : (anyCol1 ? col1W : col2W);
+    const double totalW = (anyLeft && anyDisc) ? (leftW + g + discW) : (anyLeft ? leftW : discW);
+    if (totalW > area.w + kEps)
+        return {};
+
+    int perPage = 0;
+    for (int r = 1;; ++r) {
+        const double dr = static_cast<double>(r);
+        const double casesTotalH = anyCases ? (dr * caseH + (dr - 1.0) * g) : 0.0;
+        const double spinesTotalH = anySpines ? (dr * spineH + (dr - 1.0) * g) : 0.0;
+        const double leftTotalH = casesTotalH + spinesTotalH + ((anyCases && anySpines) ? g : 0.0);
+        const double rightTotalH = anyDisc ? (dr * discH + (dr - 1.0) * g) : 0.0;
+        if (std::max(leftTotalH, rightTotalH) > area.h + kEps)
+            break;
+        perPage = r;
+    }
+    if (perPage <= 0)
+        return {};
+
+    const double col1X = area.x;
+    const double col2X = anyCol1 ? (area.x + col1W + g) : area.x;
+    const double discX = anyLeft ? (area.x + leftW + g) : area.x;
+
+    QList<LabelPlacement> placements;
+    placements.reserve(requests.size());
+
+    const int totalSlots = static_cast<int>(slots.size());
+    for (int start = 0, page = 0; start < totalSlots; start += perPage, ++page) {
+        const int count = std::min(perPage, totalSlots - start);
+        const double spineY0 = area.y + (anyCases ? (static_cast<double>(count) * (caseH + g)) : 0.0);
+
+        for (int row = 0; row < count; ++row) {
+            const AlbumSlot &s = slots[start + row];
+            const double dRow = static_cast<double>(row);
+            const double caseY = area.y + dRow * (caseH + g);
+            const double spineY = spineY0 + dRow * (spineH + g);
+            const double discY = area.y + dRow * (discH + g);
+
+            if (s.hasFront) {
+                placements.append(LabelPlacement{
+                    .page = page,
+                    .kind = LabelKind::CaseFront,
+                    .album = s.album,
+                    .x = col1X + frontSpec.bleed,
+                    .y = caseY + frontSpec.bleed,
+                    .rotated = false,
+                });
+            }
+            if (s.hasBack) {
+                placements.append(LabelPlacement{
+                    .page = page,
+                    .kind = LabelKind::CaseBack,
+                    .album = s.album,
+                    .x = col2X + backSpec.bleed,
+                    .y = caseY + backSpec.bleed,
+                    .rotated = false,
+                });
+            }
+            if (s.hasDisc) {
+                placements.append(LabelPlacement{
+                    .page = page,
+                    .kind = LabelKind::Disc,
+                    .album = s.album,
+                    .x = discX + discSpec.bleed,
+                    .y = discY + discSpec.bleed,
+                    .rotated = false,
+                });
+            }
+            if (s.hasCaseSpine) {
+                placements.append(LabelPlacement{
+                    .page = page,
+                    .kind = LabelKind::CaseSpine,
+                    .album = s.album,
+                    .x = col1X + caseSpineSpec.bleed,
+                    .y = spineY + caseSpineSpec.bleed,
+                    .rotated = false,
+                });
+            }
+            if (s.hasDiscSpine) {
+                placements.append(LabelPlacement{
+                    .page = page,
+                    .kind = LabelKind::DiscSpine,
+                    .album = s.album,
+                    .x = col2X + discSpineSpec.bleed,
+                    .y = spineY + discSpineSpec.bleed,
+                    .rotated = false,
+                });
+            }
+        }
+    }
+
+    return placements;
+}
+
 } // namespace
+
+QString labelLayoutModeName(LabelLayoutMode mode)
+{
+    switch (mode) {
+    case LabelLayoutMode::StraightEdge:
+        return QStringLiteral("straight-edge");
+    case LabelLayoutMode::Compact:
+        return QStringLiteral("compact");
+    }
+    return QStringLiteral("straight-edge");
+}
+
+std::optional<LabelLayoutMode> labelLayoutModeFromName(QStringView name)
+{
+    const QString lower = name.toString().trimmed().toLower();
+    if (lower == QLatin1StringView("straight-edge")
+        || lower == QLatin1StringView("straight_edge")
+        || lower == QLatin1StringView("straight")) {
+        return LabelLayoutMode::StraightEdge;
+    }
+    if (lower == QLatin1StringView("compact"))
+        return LabelLayoutMode::Compact;
+    return std::nullopt;
+}
 
 QList<LabelRequest> albumLabelRequests(int nAlbums, const QList<LabelKind> &kinds)
 {
@@ -187,6 +397,9 @@ QList<LabelPlacement> packLabels(const QList<LabelRequest> &requests, const Shee
 {
     if (requests.isEmpty())
         return {};
+
+    if (cfg.layoutMode == LabelLayoutMode::StraightEdge)
+        return packStraightEdge(requests, cfg);
 
     using SortKeyFn = double (*)(const LabelRequest &);
     constexpr SortKeyFn kSortKeys[] = {

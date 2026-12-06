@@ -7,9 +7,19 @@
 
 namespace mmm {
 
+enum class LabelLayoutMode
+{
+    StraightEdge, // 4-up self-contained zoned grid aligned for a 12" straight-edge paper cutter
+    Compact,      // MaxRects 2D bin packing with 90° rotation (maximum sheet density)
+};
+
+QString labelLayoutModeName(LabelLayoutMode mode);
+std::optional<LabelLayoutMode> labelLayoutModeFromName(QStringView name);
+
 struct SheetConfig
 {
     Paper paper = Paper::Letter;
+    LabelLayoutMode layoutMode = LabelLayoutMode::StraightEdge;
     double margin = 6.0; // printer-safe margin on every page edge, mm
     double gutter = 3.0; // clear space between neighbouring bleed boxes (crop marks go here), mm
     double footer = 12.0; // band at the bottom reserved for the 100 mm ruler and print note, mm
@@ -59,7 +69,7 @@ struct LabelPlacement
 
 QList<LabelRequest> albumLabelRequests(int nAlbums, const QList<LabelKind> &kinds = albumLabelKinds());
 
-// Packs labels onto as few pages as possible using MaxRects (allowing 90° rotation).
+// Packs labels onto pages according to `cfg.layoutMode` (StraightEdge zoned grid or Compact MaxRects).
 // Returns an empty list if `requests` is empty or a label cannot fit within the content area.
 QList<LabelPlacement> packLabels(const QList<LabelRequest> &requests, const SheetConfig &cfg);
 

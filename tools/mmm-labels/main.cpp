@@ -85,6 +85,9 @@ int main(int argc, char *argv[])
 
     const QCommandLineOption paperOpt(QStringLiteral("paper"), QStringLiteral("Paper size: letter or a4 (default: letter)"),
                                       QStringLiteral("size"), QStringLiteral("letter"));
+    const QCommandLineOption layoutOpt(QStringLiteral("layout"),
+                                       QStringLiteral("Sheet layout: straight-edge or compact (default: straight-edge)"),
+                                       QStringLiteral("mode"), QStringLiteral("straight-edge"));
     const QCommandLineOption pagesOpt(QStringLiteral("pages"), QStringLiteral("Number of pages for testsheet (default: 2)"),
                                       QStringLiteral("n"), QStringLiteral("2"));
     const QCommandLineOption albumsOpt(QStringLiteral("albums"), QStringLiteral("Exact number of albums for testsheet"),
@@ -103,7 +106,7 @@ int main(int argc, char *argv[])
                                        QStringLiteral("n"), QStringLiteral("1"));
     const QCommandLineOption dryRunOpt(QStringLiteral("dry-run"), QStringLiteral("Show the lp command without printing"));
 
-    parser.addOptions({paperOpt, pagesOpt, albumsOpt, guidesOpt, outOpt, previewOpt,
+    parser.addOptions({paperOpt, layoutOpt, pagesOpt, albumsOpt, guidesOpt, outOpt, previewOpt,
                        printOpt, printerOpt, grayOpt, copiesOpt, dryRunOpt});
     parser.process(app);
 
@@ -135,6 +138,10 @@ int main(int argc, char *argv[])
     if (!paper)
         return printUsageError(err, QStringLiteral("invalid --paper value (expected letter or a4)"));
 
+    const auto layoutMode = mmm::labelLayoutModeFromName(parser.value(layoutOpt));
+    if (!layoutMode)
+        return printUsageError(err, QStringLiteral("invalid --layout value (expected straight-edge or compact)"));
+
     bool copiesOk = false;
     const int copies = parser.value(copiesOpt).toInt(&copiesOk);
     if (!copiesOk || copies < 1)
@@ -162,13 +169,15 @@ int main(int argc, char *argv[])
         const QString pdfPath = parser.isSet(outOpt) ? parser.value(outOpt) : QStringLiteral("testsheet.pdf");
         mmm::SheetConfig cfg;
         cfg.paper = *paper;
+        cfg.layoutMode = *layoutMode;
         const auto res = mmm::LabelSheetPainter::renderTestSheet(pdfPath, cfg, pages, albums, previewDpi);
         if (!res.ok) {
             err << "Render failed: " << res.error << "\n";
             return 1;
         }
         out << "Wrote " << QFileInfo(res.pdfPath).absoluteFilePath()
-            << " (" << res.pageCount << " page(s), " << mmm::paperName(*paper) << ")\n";
+            << " (" << res.pageCount << " page(s), " << mmm::paperName(*paper)
+            << ", " << mmm::labelLayoutModeName(*layoutMode) << ")\n";
         if (!savePreviews(res.previewPages, previewDir, out, err))
             return 1;
         return handlePrint(res.pdfPath, printOpts, parser.isSet(printOpt), parser.isSet(dryRunOpt), out, err);
@@ -192,6 +201,7 @@ int main(int argc, char *argv[])
         const QString pdfPath = parser.isSet(outOpt) ? parser.value(outOpt) : QStringLiteral("labels.pdf");
         mmm::LabelRenderOptions opts;
         opts.config.paper = *paper;
+        opts.config.layoutMode = *layoutMode;
         opts.showGuides = parser.isSet(guidesOpt);
         opts.previewDpi = previewDpi;
 
@@ -201,7 +211,8 @@ int main(int argc, char *argv[])
             return 1;
         }
         out << "Wrote " << QFileInfo(res.pdfPath).absoluteFilePath()
-            << " (" << items.size() << " album(s), " << res.pageCount << " page(s), " << mmm::paperName(*paper) << ")\n";
+            << " (" << items.size() << " album(s), " << res.pageCount << " page(s), " << mmm::paperName(*paper)
+            << ", " << mmm::labelLayoutModeName(*layoutMode) << ")\n";
         for (const auto &w : res.warnings) {
             for (const QString &msg : w.warnings)
                 out << "  warning [" << w.albumLabel << "]: " << msg << "\n";
