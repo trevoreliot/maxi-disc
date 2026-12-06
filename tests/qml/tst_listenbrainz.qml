@@ -165,6 +165,8 @@ TestCase {
 
         // Retrying unlock after closing pinentry reconnects without pasting the token again.
         fakeSecretStores.setPassError("");
+        tryVerify(() => unlockBtn.width > 0 && unlockBtn.height > 0 && lockedCard.height > 0, 2000);
+        waitForRendering(dlg.contentItem);
         mouseClick(unlockBtn);
         tryCompare(ListenBrainz, "state", "connected");
         compare(ListenBrainz.user, "alice");
