@@ -12,7 +12,7 @@ A keyboard-first Linux desktop music library manager for lossless collections, U
 - **Playback** — Gapless GStreamer (`playbin3`) playback (FLAC, MP3, WAV, ALAC, AAC, Ogg/Opus) with play queue, ReplayGain, MPRIS2 desktop integration, 24-band LED spectrum analyser, spinning MiniDisc transport bar, and a compact floating portable MiniDisc mini-player (`m` / `Ctrl+M`) with Winamp-style Windowshade mode.
 - **2 Export (USB & NetMD)** — Automatic UDisks2 USB device detection with per-device sync profiles (MP3 V0 / 320 CBR transcoding, path templates, 500 px cover shrinking, `.m3u8` playlists, on-device browser) and native Sony NetMD MiniDisc management & recording (SP / LP2 / LP4 via vendored `libnetmd` and `atracdenc`, with encode-while-uploading).
 - **3 MD Visualizer** — Browse albums and mix discs as physical MiniDisc cases, flip cases to inspect tracklists, and drop cartridges into an Obsidian & Amber 2.5D portable MiniDisc player mirrored to live playback (with warm amber side OLED and shuttle jog wheel scrubbing).
-- **4 MD Labels** — Native MiniDisc disc, spine, and slipcase sticker sheet generator (8 albums per 2 US Letter pages, 9 per 2 A4 pages) with bundled SIL OFL fonts, multi-page PDF preview, inline per-album crop/font/colour styling, cross-screen "Add to MD Labels" shortcuts, and true-scale CUPS `lp` printing (`-o print-scaling=none -o fit-to-page=false`).
+- **4 MD Labels** — Native MiniDisc disc, spine, and slipcase sticker sheet generator with **Straight-edge** (4 upright albums/page aligned for a 12″ paper cutter, 8 per 2 Letter/A4 pages) and **Compact** (8/Letter, 9/A4) layouts, bundled SIL OFL fonts, multi-page PDF preview, inline per-album crop/font/colour styling, cross-screen "Add to MD Labels" shortcuts, and true-scale CUPS `lp` printing (`-o print-scaling=none -o fit-to-page=false`).
 - **Integrations** — ListenBrainz scrobbling (offline queue; tokens stored via desktop keyring or `pass`) and Discord Rich Presence.
 
 ## Download (Linux x86_64 AppImage)
@@ -20,8 +20,8 @@ A keyboard-first Linux desktop music library manager for lossless collections, U
 Self-contained Linux AppImages (bundling Qt 6, GStreamer audio plugins, and `atracdenc`) are published on [GitHub Releases](https://github.com/trevoreliot/maxi-disc/releases):
 
 ```sh
-chmod +x MaxiDisc-0.1.2-x86_64.AppImage
-./MaxiDisc-0.1.2-x86_64.AppImage
+chmod +x MaxiDisc-0.1.3-x86_64.AppImage
+./MaxiDisc-0.1.3-x86_64.AppImage
 ```
 
 Verify the download with the release's `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`).

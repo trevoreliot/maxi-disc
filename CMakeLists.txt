@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(music-md-manager
-    VERSION 0.1.2
+    VERSION 0.1.3
     DESCRIPTION "MaxiDisc — music library manager with USB and NetMD MiniDisc sync"
     LANGUAGES C CXX)
 

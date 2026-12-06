@@ -7,14 +7,14 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 
 ## Scope
 
-**Shipped (v0.1.2)**
+**Shipped (v0.1.3)**
 - Library: watch folders, read/edit tags, browse by artist / album / genre / playlist, context-aware search, M3U import/export
 - Playback: FLAC, MP3, WAV, ALAC, AAC, Ogg/Opus; gapless; ReplayGain; queue; 24-band LED spectrum analyser; spinning MiniDisc transport bar; compact floating portable MiniDisc mini-player (`m` / `Ctrl+M`) with Winamp-style Windowshade mode & KDE Wayland KWin rule
 - Artwork: embedded or folder art first, then MusicBrainz + Cover Art Archive lookup, saving both `cover.jpg` and embedded art
 - USB sync: UDisks2 detection, per-device profiles, MP3 V0 / 320 CBR transcode on sync, 500 px cover shrinking, incremental manifest mirror, `.m3u8` playlists, read-only on-device browser
 - MiniDisc: native NetMD via vendored `libnetmd` + `atracdenc` (SP, LP2, LP4), encode-while-uploading, disc/track/group titling, reorder, delete, wipe
 - MD Visualizer: interactive 2.5D slipcase pile, flip-to-tracklist case stage, and portable MD player mirrored to live playback
-- MD Labels: native C++/Qt vector PDF & preview generator (8/Letter, 9/A4) with bundled SIL OFL fonts, per-album styling/crop, and true-scale CUPS `lp` printing
+- MD Labels: native C++/Qt vector PDF & preview generator (Straight-edge 4-up guillotine layout + Compact 8/Letter, 9/A4) with bundled SIL OFL fonts, per-album styling/crop, and true-scale CUPS `lp` printing
 - Desktop/online & packaging: MPRIS2 media keys, ListenBrainz scrobbling (keyring or `pass`), Discord Rich Presence, app icon, `.desktop`/metainfo, Linux x86_64 AppImage via GitHub Actions
 
 **Out of scope for now**
@@ -60,7 +60,7 @@ the user has run its "User test". Tick the box, commit, then stop. Capture new i
 - Every playback/queue action goes through `PlaybackController` so UI, MPRIS, and external D-Bus
   clients stay in sync.
 
-## Shipped Milestones (v0.1.0 – v0.1.2)
+## Shipped Milestones (v0.1.0 – v0.1.3)
 
 - [x] **Phase 1: Foundation** — M0 skeleton, M1 GStreamer playback engine, M2 TagLib reader + SQLite migrations (v1–v7)
 - [x] **Phase 2: Library** — M3 scanner & watcher, M4 Library UI & FTS5 search, M5 queue / gapless / ReplayGain / M3U / MPRIS, M5b shell redesign & `KeyRouter` Vim navigation, M6 single/multi-track tag editor

@@ -33,6 +33,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.1.3" date="2026-12-05">
+      <description>
+        <p>Adds a Straight-edge 4-up guillotine layout mode to MD Labels with extended page-margin registration marks for 12-inch paper cutters, fixes Main Menu icon and tile scaling on small windows, and adds a ListenBrainz token storage picker with session-only mode and locked-store unlock recovery.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-02">
       <description>
         <p>Enlarged MD Visualizer slipcase and tracklist in a side-by-side deck layout on wide windows while keeping the portable MiniDisc player at a steady compact scale, with improved tracklist typography, mix-disc rule alignment, and non-clipping action buttons.</p>
