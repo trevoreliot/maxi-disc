@@ -26,10 +26,12 @@ Item {
     }
 
     Shape {
+        objectName: "menuIconShape"
         width: 120
         height: 100
         anchors.centerIn: parent
-        scale: Math.min(root.width / 120, root.height / 100)
+        scale: Math.max(0, Math.min(root.width / 120, root.height / 100))
+        visible: scale > 0
         preferredRendererType: Shape.CurveRenderer
 
         // ---- library ----

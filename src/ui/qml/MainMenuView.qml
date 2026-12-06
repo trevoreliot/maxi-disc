@@ -44,20 +44,27 @@ Item {
         return false;
     }
 
+    readonly property int outerPad: Math.min(Theme.space2XL, Math.max(Theme.spaceSM, Math.round(Math.min(width, height) * 0.05)))
+    readonly property int gridGap: width < 560 || height < 380 ? Theme.spaceSM : Theme.spaceLG
+
     GridLayout {
+        id: tileGrid
+        objectName: "mainMenuGrid"
         anchors.centerIn: parent
         columns: 2
-        rowSpacing: Theme.spaceLG
-        columnSpacing: Theme.spaceLG
-        width: Math.min(parent.width - 2 * Theme.space2XL, 820)
-        height: Math.min(parent.height - 2 * Theme.space2XL, 520)
+        rowSpacing: root.gridGap
+        columnSpacing: root.gridGap
+        width: Math.max(0, Math.min(parent.width - 2 * root.outerPad, 820))
+        height: Math.max(0, Math.min(parent.height - 2 * root.outerPad, 520))
 
         MenuTile {
             objectName: "libraryTile"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 220
-            Layout.minimumHeight: 170
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 1
             number: 1
             label: qsTr("Music Library")
             iconKind: "library"
@@ -74,8 +81,10 @@ Item {
             objectName: "exportTile"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 220
-            Layout.minimumHeight: 170
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 1
             number: 2
             label: qsTr("Export")
             iconKind: "export"
@@ -91,8 +100,10 @@ Item {
             objectName: "visualizerTile"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 220
-            Layout.minimumHeight: 170
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 1
             number: 3
             label: qsTr("MD Visualizer")
             iconKind: "visualizer"
@@ -108,8 +119,10 @@ Item {
             objectName: "labelsTile"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 220
-            Layout.minimumHeight: 170
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: 0
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 1
             number: 4
             label: qsTr("MD Labels")
             iconKind: "labels"

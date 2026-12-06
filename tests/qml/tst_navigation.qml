@@ -60,6 +60,97 @@ TestCase {
         compare(win.currentScreen, Main.MenuScreen);
     }
 
+    Component {
+        id: standaloneMenuComp
+        Window {
+            width: 500
+            height: 320
+            visible: true
+            color: Theme.bg
+            property alias menu: mm
+            MainMenuView {
+                id: mm
+                anchors.fill: parent
+                active: true
+            }
+        }
+    }
+
+    function assertTilesContained(menuView) {
+        const names = ["libraryTile", "exportTile", "visualizerTile", "labelsTile"];
+        for (const name of names) {
+            const tile = findChild(menuView, name);
+            verify(tile !== null, name);
+            const tileOrigin = tile.mapToItem(menuView, 0, 0);
+            verify(tileOrigin.x >= -0.5, name + " left");
+            verify(tileOrigin.y >= -0.5, name + " top");
+            verify(tileOrigin.x + tile.width <= menuView.width + 0.5, name + " right");
+            verify(tileOrigin.y + tile.height <= menuView.height + 0.5, name + " bottom");
+
+            for (const childName of ["tileNumberLabel", "tileTitleLabel", "tileSubtitleLabel", "tileIcon"]) {
+                const child = findChild(tile, childName);
+                verify(child !== null, name + "." + childName);
+                if (!child.visible)
+                    continue;
+                const pos = child.mapToItem(tile, 0, 0);
+                verify(pos.x >= -0.5, name + "." + childName + " x=" + pos.x);
+                verify(pos.y >= -0.5, name + "." + childName + " y=" + pos.y);
+                verify(pos.x + child.width <= tile.width + 0.5,
+                       name + "." + childName + " right=" + (pos.x + child.width) + " tileW=" + tile.width);
+                verify(pos.y + child.height <= tile.height + 0.5,
+                       name + "." + childName + " bottom=" + (pos.y + child.height) + " tileH=" + tile.height);
+            }
+
+            const icon = findChild(tile, "tileIcon");
+            const shape = findChild(icon, "menuIconShape");
+            if (icon.visible && shape.visible) {
+                verify(shape.scale > 0);
+                const scaledW = shape.width * shape.scale;
+                const scaledH = shape.height * shape.scale;
+                verify(scaledW <= icon.width + 0.5, name + " shape scaledW");
+                verify(scaledH <= icon.height + 0.5, name + " shape scaledH");
+            }
+        }
+    }
+
+    function test_menuTilesStayInsideBoundsWhenSmall() {
+        // 1. Real Main window at minimum size (960×600) with Queue panel open.
+        const win = createTemporaryObject(mainComp, tc);
+        win.width = 960;
+        win.height = 600;
+        win.toggleQueue();
+        waitForRendering(win.mainMenu);
+        tryVerify(() => win.mainMenu.width > 0 && win.mainMenu.height > 0, 2000);
+        assertTilesContained(win.mainMenu);
+        if (screenshotDir !== "") {
+            wait(100);
+            grabImage(win.contentItem.parent).save(screenshotDir + "/main-menu-960x600-queue.png");
+        }
+
+        // 2. Standalone MainMenuView forced to very small tiled sizes (including icon-collapse tier).
+        const small = createTemporaryObject(standaloneMenuComp, tc);
+        waitForRendering(small.menu);
+        assertTilesContained(small.menu);
+        if (screenshotDir !== "") {
+            wait(100);
+            grabImage(small.contentItem).save(screenshotDir + "/main-menu-500x320.png");
+        }
+
+        small.width = 360;
+        small.height = 180;
+        waitForRendering(small.menu);
+        tryVerify(() => small.menu.height === 180, 2000);
+        assertTilesContained(small.menu);
+        // At 180 px height (< 92 px per tile), icons collapse cleanly while titles stay visible inside boxes.
+        const libTile = findChild(small.menu, "libraryTile");
+        verify(!findChild(libTile, "tileIcon").visible);
+        verify(findChild(libTile, "tileTitleLabel").visible);
+        if (screenshotDir !== "") {
+            wait(100);
+            grabImage(small.contentItem).save(screenshotDir + "/main-menu-360x180.png");
+        }
+    }
+
     function test_userTestPath() {
         const win = createTemporaryObject(mainComp, tc);
         const lib = win.libraryView;
